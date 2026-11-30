@@ -161,6 +161,22 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
 
 ### Low — post-1.0 polish (full table in report §6)
 
+- [ ] **DOC-04 — `SHA256SUMS` publishes CI-layout paths, not bare asset names (found 2026-11-30, on the first release that shipped it).**
+      - **What ships:** the six lines read `AppImage/x64/clavis-1.3.2-x64.AppImage`, `deb/x64/clavis_1.3.2_amd64.deb`,
+        `squirrel.windows/x64/clavis-1.3.2 Setup.exe`, `squirrel.windows/x64/…-full.nupkg`, `zip/win32/x64/…zip`,
+        and one bare `clavis-1.3.2.dmg` (the `.dmg` maker writes to `out/make/` root).
+      - **Cause:** `upload-artifact` is given `path: out/make/**/*`, so the matrix layout (`AppImage/x64`, `deb/x64`,
+        `squirrel.windows/x64`, `zip/win32/x64`) is preserved; `download-artifact` with `merge-multiple: true`
+        recreates it under `dist/`. The REL-04 line strips only the `dist/` prefix, so the maker subdirectory stays.
+      - **Impact:** the digests are **correct** (all six verified 2026-11-30), but a user who downloads the assets into
+        one folder cannot run `sha256sum -c SHA256SUMS` verbatim — it needs `sed 's|  .*/|  |'` first. The README's
+        integrity claim is satisfied; the ergonomics are not.
+      - **Fix:** emit the basename only — `(cd dist && sha256sum "$(basename "$f")")` — in the verify step
+        (`.github/workflows/release.yml`, step `Verify downloaded artifacts (checksum + name match)`). Asset names are
+        unique across the matrix, so no collision. Note the pre-existing **space** in `clavis-1.3.2 Setup.exe`
+        (Squirrel maker, REL-06 territory): a quoted `"$(basename …)"` keeps it a single field.
+      - **Not fixed in v1.3.2** — it would have needed a second tag; recorded here instead.
+
 - [ ] `ARCH-03` `require()` inside functions + `as string`; `ARCH-04` duplicated types and dead `DrawerMetadata`.
 - [ ] `QA-05` vacuous smoke tests inflate the count; `QA-06` `npm run typecheck` excludes `src/renderer`.
 - [ ] `REL-05` e2e has no trace/screenshot on failure; `REL-06` Windows signing is theatre; `REL-07` `rm -rf`
@@ -1261,6 +1277,13 @@ placeholders and is now 4 real cases driving the real components. **Extended:** 
 `~40 MB` worst case in `importDrawerRaw` was **documented** rather than reduced.
 
 ## Progress
+- **2026-11-30 — `v1.3.2` published; the REL-04 workflow proved itself on its first tag.** Tag `v1.3.2` at `efa7ef2`,
+  tag run `46443949472` **9/9 green** (`quality`, `e2e (en)`, `e2e (pt)`, both `e2e-cross` legs, three `build`
+  targets, `release`). Release published with **7 assets** — the six binaries plus `SHA256SUMS` — `prerelease: false`,
+  `/releases/latest` = `v1.3.2`. First run of the least-privilege tokens, the SHA-pinned actions and
+  `download-artifact` v8; the `release` job verified names + digests and published. **Found in the post-publish
+  check:** the digests are right (all six re-verified after download) but the paths inside `SHA256SUMS` are the CI
+  matrix layout, not bare names → **DOC-04** registered; the fix is a one-liner for the next tag.
 - **2026-11-30 — REL-04 + DOC-03 closed (`db01a95`, pushed); the release pipeline is now least-privilege and
   verifiable.** `.github/workflows/release.yml` only (plus one line each in `SECURITY.md` and
   `docs/clavis-ci-cd-setup.md`): global `permissions: contents: read` with `write` **only** on the `release`
