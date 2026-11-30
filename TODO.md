@@ -123,8 +123,19 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
       pinned `@playwright/test`/`playwright` → `1.65.1`, `@vitejs/plugin-react` → `6.1.1`, `vite` → `8.2.2`;
       added `engines.node >= 22.12`; added `.github/dependabot.yml` (npm + github-actions, weekly, ignores Forge major/minor);
       documented the Forge 6.4.2 pin in `SECURITY.md` §"Electron Forge 6.4.2 pin". 602/602 vitest, `npm audit --omit=dev` 0.
-- [ ] **REL-04** — Release trust boundary: per-job `permissions`, SHA-pinned actions, drop the
+- [x] **REL-04** — Release trust boundary: per-job `permissions`, SHA-pinned actions, drop the
       `test/downgrade-forge-6.4.2` clauses, publish `SHA256SUMS`, remove or implement the Windows cert env vars.
+      **DONE 2026-11-30** (`db01a95`): workflow-global `permissions: contents: write` → `contents: read`,
+      raised to `write` **only** on the `release` job; all 12 `uses:` lines pinned to commit SHAs with a
+      `# v7`/`# v3` comment (checkout `3d3c42e5`, setup-node `949feb24`, upload-artifact `cf430e03`,
+      download-artifact `37930b1c`, action-gh-release `88b78393`) — Dependabot proposes the bumps; the
+      `test/downgrade-forge-6.4.2` clauses in `push`/`pull_request`/`if` removed and the branch deleted
+      (remote + local, `7225821`, already in `main`); `dist/SHA256SUMS` written in the verify step
+      (hashed from inside `dist/`, bare names, `set -o pipefail` so `tee` cannot mask a `sha256sum`
+      failure) and published by the existing `files: dist/**/*` — **this also closes DOC-03**; the dead
+      `WINDOWS_CERT_FILE`/`WINDOWS_CERT_PASSWORD` env vars removed, `SECURITY.md` and
+      `docs/clavis-ci-cd-setup.md` corrected. Gates: lint 0, both typechecks 0, 602/602 vitest.
+      **Not yet exercised by a tag** — the first release after this commit is the real test.
 - [ ] **ARCH-01** — `registerIpcHandlers` is 604 lines of duplicated try/catch/Zod branches; extract
       `handleValidated()` and delete the dead bilingual strings (`ipc-handlers.ts:540,568,578`).
 - [ ] **ARCH-02** — `getUnlockDelay` / `getAppVersion` / `checkUpdate` bypass `Result<T>`; wrap them so the
@@ -163,10 +174,11 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
 - [ ] `PERF-01` `toast-vendor` chunk unreachable and `uuid` replaceable by `crypto.randomUUID`; `OBS-01`
       duplicated store/handler logging.
 
-- [ ] **DOC-03 — `README.md` says every release publishes SHA-256 checksums; the workflow only prints them
+- [x] **DOC-03 — `README.md` says every release publishes SHA-256 checksums; the workflow only prints them
       to the run log.** **Registered 2026-11-30** from a direct read of both files — found outside the
-      2026-10-30 audit, so it brings the Low list to **21** (20 from the audit + this one) and is not one of
-      its 45 findings.
+      2026-10-30 audit, so it brought the Low list to **21** (20 from the audit + this one) and is not one of
+      its 45 findings. **CLOSED 2026-11-30** (`db01a95`) by REL-04's option (a): the verify step now writes
+      `dist/SHA256SUMS`, so `README.md:30` is true and the Low list is back to **20**.
       - **The claim:** `README.md:30` — *"the build is reproducible on GitHub Actions, and every release
         publishes SHA-256 checksums"*. (`README.md:137` is **accurate** and is not the defect: the workflow
         does verify hashes + names before publishing.)
@@ -1249,6 +1261,17 @@ placeholders and is now 4 real cases driving the real components. **Extended:** 
 `~40 MB` worst case in `importDrawerRaw` was **documented** rather than reduced.
 
 ## Progress
+- **2026-11-30 — REL-04 + DOC-03 closed (`db01a95`, pushed); the release pipeline is now least-privilege and
+  verifiable.** `.github/workflows/release.yml` only (plus one line each in `SECURITY.md` and
+  `docs/clavis-ci-cd-setup.md`): global `permissions: contents: read` with `write` **only** on the `release`
+  job; all 12 action refs SHA-pinned; the `test/downgrade-forge-6.4.2` trigger clauses removed and that branch
+  deleted (remote + local — `7225821` was already contained in `main`); `dist/SHA256SUMS` generated in the
+  verify step and published by the existing `files: dist/**/*`, which makes `README.md:30` true; the dead
+  `WINDOWS_CERT_*` env vars removed. Two defects the first pass left behind were fixed before committing: the
+  digests carried a `dist/` prefix (unusable with `sha256sum -c` from a download folder — now hashed from
+  inside `dist/`) and `sha256sum | tee` masked failures (now `set -o pipefail`). Gates: lint 0 · `typecheck` 0 ·
+  `typecheck:test` 0 · **602/602** vitest (63 files). **Open:** 4 Medium + 20 Low. **Not yet exercised by a
+  tag** — the first release after this commit is the real test.
 - **2026-10-30 — blocker verification after the `v1.0.0` tag (`audits/verification_2026-10-30-blockers.md`).**
   Re-ran every gate on clean `8d92537`: lint 0 errors / 2 warnings · `typecheck` 0 · `typecheck:test` 0 ·
   **573/573** vitest in 58 files · `npm audit --omit=dev` 0 · tag guard 0/1/0 as expected. **QA-01, DATA-01 and
