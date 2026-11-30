@@ -457,17 +457,23 @@ jobs:
           COUNT=$(echo "$FILES" | grep -c '^' || true)
           echo "Artifacts found: $COUNT"
           if [ -z "$FILES" ]; then echo "FAIL: no artifacts"; exit 1; fi
-          # REL-04 / DOC-03: the digests used to be printed to the run log only, while
-          # README.md:30 promises published SHA-256 checksums. Writing them into `dist/`
-          # here — before the publish step — is what makes that true: `files: dist/**/*`
+          # REL-04 / DOC-03 / DOC-04: the digests used to be printed to the run log only,
+          # while README.md:30 promises published SHA-256 checksums. Writing them into
+          # `dist/` here — before the publish step — is what makes that true: `files: dist/**/*`
           # picks the file up with no further change. The file is truncated first because
           # `dist/` is a fresh download directory on a fresh runner, so a re-run can never
           # inherit the previous run's lines.
           #
-          # The digest is taken from INSIDE `dist/` (and the name check still uses the
-          # `dist/`-prefixed path), so the published lines name the bare asset — a user who
-          # downloads the assets into one folder can run `sha256sum -c SHA256SUMS` verbatim
-          # instead of having to strip the prefix.
+          # The digest is taken over the `dist/`-prefixed path (the layout the artifacts
+          # really have: `dist/AppImage/x64/…`, `dist/deb/x64/…`, `dist/squirrel.windows/x64/…`)
+          # and `sed` then rewrites the line to the BASENAME, so a user who downloads the
+          # assets into one folder runs `sha256sum -c SHA256SUMS` verbatim.
+          #
+          # DOC-04 was the first attempt at this: stripping only the `dist/` prefix left the
+          # maker subdirectory behind, and a `cd dist` + basename does not work either —
+          # the files are not directly in `dist/`. Asset names are unique across the matrix,
+          # so the basename is unambiguous, and it keeps the **space** in
+          # `clavis-1.3.2 Setup.exe` (Squirrel maker) inside one field.
           : > dist/SHA256SUMS
           echo "$FILES" | while IFS= read -r f; do
             BASENAME=$(basename "$f")
@@ -475,7 +481,7 @@ jobs:
               *"$VERSION"*) echo "OK name: $BASENAME" ;;
               *) echo "FAIL name mismatch: $BASENAME (expected version $VERSION)"; exit 1 ;;
             esac
-            (cd dist && sha256sum "${f#dist/}") | tee -a dist/SHA256SUMS || exit 1
+            sha256sum "$f" | sed "s|  .*/|  |" | tee -a dist/SHA256SUMS || exit 1
           done
         env:
           GITHUB_REF_NAME: ${{ github.ref_name }}

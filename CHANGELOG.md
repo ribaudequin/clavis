@@ -1,5 +1,18 @@
 # Changelog — Clavis
 
+## v1.3.3 (2026-11-30)
+
+### Fixed (DOC-04 — `SHA256SUMS` is now usable verbatim)
+
+- **The published checksum file names bare assets.** v1.3.2 shipped `SHA256SUMS` with the CI's internal layout in the path column (`AppImage/x64/clavis-1.3.2-x64.AppImage`, `deb/x64/…`, `squirrel.windows/x64/…`), because `upload-artifact` is given `out/make/**/*` and `download-artifact --merge-multiple` recreates that tree under `dist/`. The digests were always correct; the ergonomics were not — `sha256sum -c SHA256SUMS` failed until the paths were stripped with `sed`.
+- **The fix** rewrites the line to the basename (`sha256sum "$f" | sed "s|  .*/|  |"`). A `cd dist` + basename does **not** work — the artifacts are not directly in `dist/` — which is why the first attempt (v1.3.2) failed. Asset names are unique across the build matrix, so the basename is unambiguous, and the **space** in `clavis-1.3.3 Setup.exe` (Squirrel maker) stays inside one field.
+- Verified by simulating the real `dist/` layout (six artifacts across four maker subdirectories, one name with a space): `sha256sum -c SHA256SUMS` returns 6/6 `SUCESSO` from a plain download folder, with no post-processing.
+
+### Quality
+
+- 602/602 vitest, lint 0, typecheck 0, typecheck:test 0, `npm audit --omit=dev` 0.
+- No `src/` change — this release only moves the checksum file's path column.
+
 ## v1.3.2 (2026-11-30)
 
 ### Security (REL-04 — release trust boundary)
