@@ -1,5 +1,31 @@
 # Changelog — Clavis
 
+## v1.3.2 (2026-11-30)
+
+### Security (REL-04 — release trust boundary)
+
+- **Least-privilege tokens.** The workflow-global `permissions: contents: write` is now `contents: read`, raised to `write` **only** on the `release` job. A pull-request run — a fork's included — and every other job hold a read-only token, so a compromised action can no longer publish a release.
+- **Every action pinned to a commit SHA.** All 12 `uses:` lines carry a SHA plus a `# v7` / `# v8.0.2` / `# v3` comment (checkout, setup-node, upload-artifact, download-artifact, action-gh-release). A mutable tag can be repointed; a SHA cannot. Dependabot proposes the bumps.
+- **Stale trigger branch removed.** The `test/downgrade-forge-6.4.2` clauses in `push`, `pull_request` and the `if:` of `e2e-cross`/`build` are gone, and the branch itself is deleted — a push to it used to build and upload release artifacts.
+- **Dead signing variables removed.** `WINDOWS_CERT_FILE` / `WINDOWS_CERT_PASSWORD` were passed to `npm run make` and read by no maker; the Windows `Setup.exe` is unsigned on purpose (no free publicly-trusted Authenticode certificate — see `SECURITY.md`).
+
+### Fixed (DOC-03 — published checksums)
+
+- **Releases now publish `SHA256SUMS`.** `README.md:30` promised SHA-256 checksums that the workflow only printed to the run log. The verify step now writes `dist/SHA256SUMS` — hashing from inside `dist/`, so the lines name the bare assets and `sha256sum -c SHA256SUMS` works verbatim — and the existing `files: dist/**/*` publishes it. `set -o pipefail` was added so a failing `sha256sum` is not masked by `tee`.
+
+### Changed (Dependabot — 4 PRs merged)
+
+- `@typescript-eslint/eslint-plugin` `8.68.0` → `8.74.0`
+- `@types/node` `26.5.0` → `26.6.11`
+- `filenamify` `4.3.0` → `7.0.3` (dev-only, used by the e2e artifact locator)
+- `actions/download-artifact` `7` → `8.0.2` (v8 is ESM and turns a digest mismatch into an error by default)
+
+### Quality
+
+- 602/602 vitest, lint 0, typecheck 0, typecheck:test 0, `npm audit --omit=dev` 0.
+- e2e 19/19 locally against the packaged AppImage (`clavis-1.3.2-x64.AppImage`), including the `argon2id` KDF assertion, the rate limiter, the single-instance lock and the REL-02 cancellation paths.
+- **First release exercised by the REL-04 workflow**: least-privilege tokens, SHA-pinned actions, `download-artifact` v8 and the published `SHA256SUMS` are all proven by this tag's run.
+
 ## v1.3.1 (2026-11-28)
 
 ### Changed (Dependabot — 8 PRs merged)
