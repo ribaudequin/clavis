@@ -13,7 +13,7 @@ Thank you for your interest in contributing to Clavis!
 ## Code conventions
 
 - **Language:** TypeScript (frontend + backend), `.mts` for configs (`vite.config.mts`, `vitest.config.mts`). Electron Forge config lives in `package.json` → `config.forge` (Forge 6.4.2 ignores `forge.config.mts`).
-- **Style:** ESLint via `eslint.config.js` (flat config), plus `prettier` where configured.
+- **Style:** ESLint via `eslint.config.cjs` (flat config), plus `prettier` where configured.
 - **Tests:** `npm run test` (Vitest) and `npm run test:e2e` (Playwright, against the packaged build). The four gates CI runs are `npm run lint`, `npm run typecheck`, `npm run typecheck:test` and `npm run test`; all must pass.
 - **Commits:** use short, descriptive messages (e.g., `feat(i18n): add EN fallback`). Check `CONVENTIONAL_COMMITS.md` if it exists.
 - **Branch:** keep the branch updated with `main` before opening a PR (`git pull --rebase origin main`).
@@ -37,7 +37,7 @@ clavis/
 
 - [ ] `npm run lint` passes (0 errors)
 - [ ] `npm run typecheck` and `npm run typecheck:test` pass
-- [ ] `npm run test` passes — **577 tests in 60 files** as of `v1.0.0` (the count only goes up; it is not a target)
+- [ ] `npm run test` passes — **602 tests in 63 files** as of `v1.3.4` (the count only goes up; it is not a target)
 - [ ] No `release/` or `dist/` files included (see `.gitignore`)
 - [ ] `CHANGELOG.md` updated if the change is user-visible
 - [ ] `SECURITY.md` reviewed if the change touches encryption, IPC, or validation
@@ -61,4 +61,4 @@ npm run make       # Build Linux targets (.deb, .AppImage)
 
 ---
 
-*Updated 2026-10-30. See `TODO.md` for what is open, `docs/MILESTONES.md` for the v1.0 gate, and `SECURITY.md` for the security model.*
+*Updated 2026-11-30. See `TODO.md` for what is open, `docs/MILESTONES.md` for the v1.0 gate, and `SECURITY.md` for the security model.*

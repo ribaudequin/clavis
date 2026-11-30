@@ -74,7 +74,7 @@ Restrict to one platform with `npm run make -- --platform=linux`.
 | File | Purpose |
 |------|---------|
 | `package.json` → `config.forge` | electron-forge config — single source of truth for makers, packager icon, `asar.unpack` for argon2 |
-| `.github/workflows/release.yml` | CI: `quality` gate → `e2e` (pt/en) → `e2e-cross` (Windows/macOS, informational) → `build` matrix (ubuntu/windows/macos) → `release` |
+| `.github/workflows/release.yml` | CI: `quality` gate → `e2e` (pt/en) → `e2e-cross` (Windows/macOS, gates the release — REL-02) → `build` matrix (ubuntu/windows/macos) → `release` |
 | `vite.config.mts` | Renderer bundling (React + Tailwind + SVGR, manual chunks) |
 | `tsconfig.json` | TypeScript config — `module: CommonJS` (main process); `src/renderer` excluded |
 | `tsconfig.test.json` | TypeScript config for the test suite (`src/main` + `src/shared` + `tests/**/*.ts`) |
@@ -87,9 +87,9 @@ Restrict to one platform with `npm run make -- --platform=linux`.
 `.github/workflows/release.yml`:
 - **quality** job (`ubuntu-latest`, every push/PR): `npm ci` → `lint` → `typecheck` → `typecheck:test` → `test`.
 - **e2e** job (`needs: quality`, `ubuntu-latest`, every push/PR): matrix `language: [en, pt]` → `npm run package` → Playwright against the packaged build. Chromium reads `LANGUAGE`, not `LANG`.
-- **e2e-cross** job (`needs: quality`, matrix `windows-latest` / `macos-latest`, tags and `workflow_dispatch`): the same suite on the other two platforms. **Informational** — nothing depends on it, so a missing runner cannot block a release.
+- **e2e-cross** job (`needs: quality`, matrix `windows-latest` / `macos-latest`, tags and `workflow_dispatch`): the same suite on the other two platforms. It **gates the release** (REL-02): `release` needs it, so a tag whose Windows or macOS leg is red or skipped does not publish.
 - **build** job (matrix `ubuntu-latest` / `windows-latest` / `macos-latest`, `needs: [quality, e2e]`, gated to `v*` tags): `npm ci` (Windows uses `--ignore-scripts` to keep argon2 prebuilds) → Squirrel `7z.exe` fix → Linux packaging tools → `npm run build` → `npm run make`. Uploads artefacts as `clavis-<os>-<ref>`; the Linux leg also runs the e2e suite against the AppImage before upload, and the macOS leg renames the `.dmg` to `clavis-<version>.dmg` so it can satisfy the release name check.
-- **release** job (`needs: build`, push event on a `v*` tag): downloads all artefacts, verifies every name contains the tag's version and prints each SHA-256, then publishes the GitHub Release with auto-generated notes.
+- **release** job (`needs: [build, e2e-cross]`, push event on a `v*` tag): downloads all artefacts, verifies every name contains the tag's version, **writes `dist/SHA256SUMS`** (bare asset names, spaces normalised to dots because GitHub renames assets) and publishes the GitHub Release with that file among the assets and auto-generated notes.
 
 A tag run is 9 job instances: `quality`, `e2e` ×2, `e2e-cross` ×2, `build` ×3, `release`. Push `main` **before** the tag so the gates run against the exact commit being released:
 
@@ -111,7 +111,8 @@ The bump is still **manual**, but it is no longer unguarded: `scripts/check-tag-
 `v0.6.13-beta` published `0.6.12` binaries — the tag was created, the manifest was not bumped, and the in-app
 update check then offered every 0.6.12 user a download identical to what they already had. Bump, run the guard,
 commit, push `main`, then tag. The release job additionally verifies that every downloaded artifact's name
-contains the version, and publishes the SHA-256 of each.
+contains the version, and writes `dist/SHA256SUMS` — published alongside the binaries, so `sha256sum -c SHA256SUMS`
+verifies every download.
 
 Verify the packaged result instead of trusting the file name — from a scratch directory, because `extract-file` writes into the current one:
 
@@ -123,7 +124,7 @@ The extracted `package.json` proves the **version**. It cannot prove `config.for
 
 ## Releases
 
-CI (recommended): push a `v*` tag → workflow builds all 3 platforms and creates the Release with 6 assets (`.deb`, `.AppImage`, `.exe`, `.nupkg`, `.zip`, `.dmg`).
+CI (recommended): push a `v*` tag → workflow builds all 3 platforms and creates the Release with 7 assets (`.deb`, `.AppImage`, `.exe`, `.nupkg`, `.zip`, `.dmg`, `SHA256SUMS`).
 
 Manual fallback (Linux only): after `npm run make`, the artefacts are in `out/make/deb/x64/` and `out/make/AppImage/x64/`.
 
@@ -217,13 +218,14 @@ Previously cross-built via Linux/Wine, fixed by `scripts/afterPack.js` (now in `
 
 ## Artifacts Checklist
 
-Before release, verify all 6 published assets:
+Before release, verify all 7 published assets:
 - [ ] `.deb` — installs on Ubuntu/Debian, launches, creates drawer
 - [ ] `.AppImage` — runs on Arch/Fedora/Ubuntu (FUSE), launches, creates drawer
 - [ ] `Portable.zip` — runs on Windows 10/11 without install, creates drawer
 - [ ] `Setup.exe` (Squirrel) — installs on Windows, creates Start Menu entry, creates drawer
 - [ ] `.nupkg` — Squirrel intermediate published alongside the installer
 - [ ] `.dmg` — mounts + launches on macOS, creates drawer
+- [ ] `SHA256SUMS` — `sha256sum -c SHA256SUMS` reports 6/6 `SUCESSO` against the downloaded binaries
 
 ## Security Notes
 

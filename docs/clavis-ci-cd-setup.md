@@ -52,16 +52,16 @@ Five jobs (actions run on the Node 24 runtime; CI uses `node-version: 24`). A ta
 
 1. **quality** (`ubuntu-latest`, every push and PR): `npm ci` → `npm run lint` → `npm run typecheck` → `npm run typecheck:test` → `npm test`.
 2. **e2e** (`needs: quality`, `ubuntu-latest`, every push and PR) — `language: [en, pt]` matrix: `npm ci` → `npm run build` → `npm run package` → `xvfb-run -a npm run test:e2e` against `out/clavis-linux-x64/clavis`. Both locales are run because every selector in the suite is a two-locale pattern; Chromium reads `LANGUAGE`, not `LANG`.
-3. **e2e-cross** (`needs: quality`, matrix `windows-latest` / `macos-latest`, tag or `workflow_dispatch`): the same suite against the packaged build on each platform. It is **informational** — nothing `needs:` it, so an unavailable runner cannot block a release. `workflow_dispatch` is the manual channel: a tag cannot be iterated on, and a dispatch publishes nothing because `release` requires a push event.
+3. **e2e-cross** (`needs: quality`, matrix `windows-latest` / `macos-latest`, tag or `workflow_dispatch`): the same suite against the packaged build on each platform. It **gates the release** (REL-02) — `release` is `needs: [build, e2e-cross]`, so a tag whose Windows or macOS leg is red or skipped does not publish. `workflow_dispatch` is the manual channel: a tag cannot be iterated on, and a dispatch publishes nothing because `release` requires a push event.
 4. **build** (`needs: [quality, e2e]`, gated to `v*` tags) — matrix over `ubuntu-latest`, `windows-latest`, `macos-latest`:
    - checkout, setup Node 24 (cached), `npm ci` (Windows uses `--ignore-scripts` to keep the argon2 prebuilds)
    - **Windows only:** copy `electron-winstaller/vendor/7z-x64.exe` → `7z.exe` (forge#3892)
    - **Linux only:** `apt-get install dpkg-dev fakeroot build-essential g++ make python3 python3-dev squashfs-tools`
-   - `npm run build` → `npm run make` (optionally passing cert secrets for Windows signing)
+   - `npm run build` → `npm run make` (no signing secrets are passed — the build is unsigned, REL-04)
    - uploads artefacts as `clavis-<os>-<ref>` (`out/make/**/*.{deb,AppImage,dmg,exe,zip,nupkg}`)
    - **Linux only:** runs the e2e suite against the packaged AppImage before upload
    - **macOS only:** renames the maker's `clavis.dmg` to `clavis-<version>.dmg`, because the release job requires the version in every artifact name
-5. **release** (`needs: build`, `ubuntu-latest`, push event on a `v*` tag): downloads all artefacts (merged), verifies each name against the tag's version and prints its SHA-256, then publishes a GitHub Release via `softprops/action-gh-release@v3` with auto-generated notes.
+5. **release** (`needs: [build, e2e-cross]`, `ubuntu-latest`, push event on a `v*` tag): downloads all artefacts (merged), verifies each name against the tag's version, **writes `dist/SHA256SUMS`** (bare asset names, spaces normalised to dots because GitHub renames assets) and publishes a GitHub Release via `softprops/action-gh-release@88b7839` (`# v3`, pinned to a commit SHA) with auto-generated notes and `SHA256SUMS` among the assets.
 
 ## Release
 
@@ -76,7 +76,7 @@ git tag v<version>
 git push origin v<version>                      # build ×3 + release
 ```
 
-`main` is pushed **before** the tag on purpose: the gate then runs against the commit that will be released, not after the fact. Watch progress at `https://github.com/ribaudequin/clavis/actions`. The Release appears at `https://github.com/ribaudequin/clavis/releases` with 6 assets (2 Linux + 3 Windows + 1 macOS).
+`main` is pushed **before** the tag on purpose: the gate then runs against the commit that will be released, not after the fact. Watch progress at `https://github.com/ribaudequin/clavis/actions`. The Release appears at `https://github.com/ribaudequin/clavis/releases` with 7 assets (2 Linux + 3 Windows + 1 macOS + `SHA256SUMS`); `sha256sum -c SHA256SUMS` verifies the six binaries.
 
 Before tagging, confirm locally that the packaged app carries the version the tag will claim — `npx @electron/asar extract-file out/clavis-linux-x64/resources/app.asar package.json` from a scratch directory (`extract-file` writes into the **cwd**). That check covers the version only: Forge deletes `config.forge` from the copy it puts in the asar, so `config: {}` is correct there and the makers/plugins/icon have to be read from the source `package.json`.
 

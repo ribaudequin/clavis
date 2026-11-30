@@ -13,7 +13,7 @@
 
 ---
 
-**Clavis v1.3.1** — released 2026-11-28 (tag `v1.3.1`, 6 assets, [`/releases/latest`](https://github.com/ribaudequin/clavis/releases/latest)). Eight Dependabot PRs merged (argon2, prettier, testing-library, vite-plugin-react, jsdom, checkout, upload-artifact, setup-node). Previous: `v1.3.0` (REL-03: dev supply chain cleanup).
+**Clavis v1.3.4** — released 2026-11-30 (tag `v1.3.4`, 7 assets including `SHA256SUMS`, [`/releases/latest`](https://github.com/ribaudequin/clavis/releases/latest)). Shipped: **REL-04** — the release trust boundary (`contents: write` on the `release` job only, every action pinned to a commit SHA) — and **published SHA-256 checksums** for all six binaries (DOC-03, DOC-04). Previous: `v1.3.3` (2026-11-30, the `SHA256SUMS` path fix).
 
 ---
 
@@ -59,15 +59,16 @@ Everything stays on your machine. Drawers are encrypted with AES-256-GCM, each o
 
 Pre-built binaries for every release: [GitHub Releases](https://github.com/ribaudequin/clavis/releases).
 
-Each release publishes 6 files:
+Each release publishes 7 files:
 
 | Platform | Files | Architecture |
 |----------|-------|-------------|
 | Linux    | `.deb`, `.AppImage` | x86-64 |
 | Windows  | `Setup.exe`, `.nupkg`, portable `.zip` | x86-64 |
 | macOS    | `.dmg` | **arm64 only** |
+| All      | `SHA256SUMS` — SHA-256 of the six binaries above | — |
 
-> **Architectures, and what has actually been run.** The macOS build is **arm64 only** — the `.dmg` has no Intel (x86-64) or universal variant, and there is no arm64 build for Linux or Windows. The `.dmg` file name carries the version (`clavis-1.2.1.dmg`) but not the architecture, unlike the other two platforms, so the gap is not visible from the release page. **All three platforms are executed by the end-to-end suite** — Linux on every push, and Windows and macOS on every release tag (measured on `v1.0.0`, 2026-10-30, `v1.1.0`, 2026-11-19 and `v1.2.0`, 2026-11-24: **19/19** on Linux and **14/14** on each of `windows-latest` and `macos-latest`, against the packaged build). Since `v1.2.1` the cross-platform legs **gate the release** (REL-02): a tag whose Windows or macOS e2e is red does not publish. The **published** files themselves — the `.zip`, the `Setup.exe`, the `.dmg` — are still not the ones the suite runs, because it drives the packager output rather than the maker output. See [SECURITY.md](SECURITY.md) for the full list of known limitations.
+> **Architectures, and what has actually been run.** The macOS build is **arm64 only** — the `.dmg` has no Intel (x86-64) or universal variant, and there is no arm64 build for Linux or Windows. The `.dmg` file name carries the version (`clavis-1.3.4.dmg`) but not the architecture, unlike the other two platforms, so the gap is not visible from the release page. **All three platforms are executed by the end-to-end suite** — Linux on every push, and Windows and macOS on every release tag (measured on `v1.0.0`, 2026-10-30, `v1.1.0`, 2026-11-19, `v1.2.0`, 2026-11-24 and `v1.3.4`, 2026-11-30: **19/19** on Linux and **19/19** on each of `windows-latest` and `macos-latest`, against the packaged build). Since `v1.2.1` the cross-platform legs **gate the release** (REL-02): a tag whose Windows or macOS e2e is red does not publish. The **published** files themselves — the `.zip`, the `Setup.exe`, the `.dmg` — are still not the ones the suite runs, because it drives the packager output rather than the maker output. See [SECURITY.md](SECURITY.md) for the full list of known limitations.
 
 > **Flatpak**: dropped (2026-10-30). The manifest (`flatpak/com.github.marcelosalvador.Clavis.yaml`) is pinned to `0.3.4-alpha`, never builds (`npm run clean` deletes its source path), and was never published to Flathub; it is not a v1.3.0 blocker. See `docs/MILESTONES.md`.
 
@@ -145,7 +146,7 @@ GITHUB_REF_NAME=v<version> npm run check:tag    # the same guard CI runs
 git push origin v<version>                      # builds all 3 platforms and publishes
 ```
 
-The workflow builds all 3 platforms and publishes 6 assets (`.deb` + `.AppImage` for Linux · Squirrel `Setup.exe` + `.nupkg` + portable `.zip` for Windows · `.dmg` for macOS, renamed `clavis-<version>.dmg` so it can pass the name check) to [GitHub Releases](https://github.com/ribaudequin/clavis/releases). See `.github/workflows/release.yml` and `BUILD_MANUAL.md`.
+The workflow builds all 3 platforms and publishes 7 assets (`.deb` + `.AppImage` for Linux · Squirrel `Setup.exe` + `.nupkg` + portable `.zip` for Windows · `.dmg` for macOS, renamed `clavis-<version>.dmg` so it can pass the name check · `SHA256SUMS`, the digests of the six binaries) to [GitHub Releases](https://github.com/ribaudequin/clavis/releases). Verify a download against the published list with `sha256sum -c SHA256SUMS`. See `.github/workflows/release.yml` and `BUILD_MANUAL.md`.
 
 To confirm a build carries the version its name claims, extract the app's `package.json` rather than trusting the file name:
 
