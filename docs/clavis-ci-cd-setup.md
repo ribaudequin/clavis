@@ -83,7 +83,7 @@ Before tagging, confirm locally that the packaged app carries the version the ta
 ## Notes
 
 - **Cost:** zero (public repo).
-- **Windows cert** (`WINDOWS_CERT_FILE`/`WINDOWS_CERT_PASSWORD`): optional. Without them the build works; the `.exe` shows "unknown publisher" in SmartScreen. Add as Repository Secrets if a cert is ever obtained.
+- **Windows cert:** the build is **unsigned** and no signing secrets are read by the workflow (the two optional `WINDOWS_CERT_FILE`/`WINDOWS_CERT_PASSWORD` variables were removed in REL-04 — no maker consumed them). Without a certificate the `.exe` shows "unknown publisher" in SmartScreen. A publicly-trusted Authenticode certificate is a paid item and out of scope; the day one exists, this line and `.github/workflows/release.yml` are what change.
 - **macOS signing:** no Apple Developer account (99 USD/yr) → `.dmg` works but shows "unidentified developer" on first open. Normal for unsigned open-source apps.
 - **Windows argon2:** the old `scripts/afterPack.js` ELF-stripping hack is **no longer needed** because Win32 builds now run on the native `windows-latest` runner (argon2 is compiled as PE32+ natively), not cross-compiled via Linux/Wine. It is kept in `scripts/backup/` for reference.
 - **AppImage:** `squashfs-tools` is installed explicitly on the Linux runner.

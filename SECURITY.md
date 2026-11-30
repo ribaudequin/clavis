@@ -156,7 +156,7 @@ It is made **only when the Credits modal is opened**, and only to compare the la
 
 There are no EV certificates and no Apple notarization credentials.
 
-- **Windows**: the release workflow passes two optional, unset secrets (`WINDOWS_CERT_FILE`, `WINDOWS_CERT_PASSWORD`). Because no signing happens, the `.exe` shows **"unknown publisher"** in SmartScreen and requires an explicit *More info → Run anyway*.
+- **Windows**: the release is **unsigned**, deliberately — there is no free publicly-trusted Authenticode certificate, and no maker in the build consumes signing secrets (the two optional signing variables the workflow used to pass were removed in REL-04; `docs/clavis-ci-cd-setup.md` still lists them for the day a certificate exists). The `.exe` therefore shows **"unknown publisher"** in SmartScreen and requires an explicit *More info → Run anyway*.
 - **macOS**: the `.app` bundle is **ad-hoc signed** — `codesign --force --deep --sign -`, which needs no certificate, no Apple account and no money, and is what makes the bundle launchable on arm64 (an invalid signature is a SIGKILL at launch). It is **not notarized**, because notarization needs the paid Apple Developer ID certificate, which this project does not have. So the `.dmg` is still built with `format: "ULFO"` and Gatekeeper still blocks the first launch: right-click the app → **Open**, or `xattr -d com.apple.quarantine /Applications/Clavis.app`.
 
 ### Electron Forge 6.4.2 pin (REL-03)

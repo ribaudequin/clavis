@@ -4,13 +4,11 @@ on:
   push:
     branches:
       - main
-      - test/downgrade-forge-6.4.2
     tags:
       - 'v*'
   pull_request:
     branches:
       - main
-      - test/downgrade-forge-6.4.2
   # The manual verification channel, and the reason the tag-only rule is survivable.
   #
   # The Windows and macOS legs run only on tags, and a tag cannot be iterated on:
@@ -20,18 +18,21 @@ on:
   # cannot reach it even when the ref picked in the dropdown is a tag.
   workflow_dispatch:
 
+# Least privilege (REL-04): read-only for every job by default. Only the `release` job
+# below raises this to `contents: write`, so a compromised action — or any run that is not
+# a release, a pull request from a fork included — no longer inherits a write token.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           # 24 matches the Node 24 action runtime GitHub now enforces; Electron 44 requires >=22.12.
           node-version: 24
@@ -95,10 +96,10 @@ jobs:
         language: [en, pt]
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: npm
@@ -175,18 +176,23 @@ jobs:
   # above.
   e2e-cross:
     needs: quality
-    # The first two clauses are `build`'s condition, verbatim. It used to be mandatory:
-    # `build` needed this job, and a skipped dependency skips the dependent, so a
-    # narrower condition here would have blocked the `test/downgrade-forge-6.4.2` path
-    # entirely. Nothing needs this job any more — it is informational — but keeping the
-    # same trigger set keeps the measurement where the artefacts are built: on a tag and
-    # on the branch that builds them.
+    # The first clause is `build`'s condition, verbatim. It used to be mandatory: `build`
+    # needed this job, and a skipped dependency skips the dependent, so a narrower condition
+    # here would have blocked `build` entirely. Nothing needs this job any more — it is
+    # informational — but keeping the same trigger set keeps the measurement where the
+    # artefacts are built: on a tag.
     #
-    # The third clause is the manual channel the tag-only rule needs. A tag cannot be
+    # The gate this job now participates in: `release` names it in `needs`, and GitHub ANDs
+    # an implicit `success()` into a job whose `if:` names no status-check function. So a
+    # skipped or failed cross leg skips `release`. Do not add `always()`, `!cancelled()` or
+    # `failure()` to the condition below: any of them replaces that implicit `success()`
+    # and the release would publish without a cross-platform verdict.
+    #
+    # The second clause is the manual channel the tag-only rule needs. A tag cannot be
     # iterated on, so `workflow_dispatch` runs these legs against any ref; the
     # `release` job below is gated on the event being a push, so a dispatch publishes
     # nothing — not even when the ref picked in the dropdown is a tag.
-    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/test/downgrade-forge-6.4.2' || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       # fail-fast off: a red Windows leg must not cancel the macOS one. They answer
       # different questions — the win32 native module and the Windows kill semantics on
@@ -202,10 +208,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           # The same major as everywhere else in this workflow: Electron 44 requires
           # >=22.12, and 24 is the runtime the actions themselves ask for.
@@ -293,7 +299,7 @@ jobs:
     # Windows or macOS runner happened to be available when the tag was pushed — but
     # `release` does, because a tag that cannot run cross-platform must not publish.
     needs: [quality, e2e]
-    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/test/downgrade-forge-6.4.2'
+    if: startsWith(github.ref, 'refs/tags/v')
     # THE GATE RESTS ON THIS CONDITION NOT NAMING A STATUS-CHECK FUNCTION.
     #
     # GitHub ANDs an implicit `success()` into a job's `if:` that has no status-check
@@ -317,10 +323,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: npm
@@ -350,11 +356,13 @@ jobs:
       - name: Build application
         run: npm run build
 
+      # No signing env here, deliberately (REL-04): the Windows `Setup.exe` is UNSIGNED on
+      # purpose — there is no free publicly-trusted Authenticode certificate (see
+      # SECURITY.md §"Code signing and notarization") — and no maker consumed the two
+      # optional signing secrets that used to be passed in. `docs/clavis-ci-cd-setup.md`
+      # still lists them, for the day a certificate is ever obtained.
       - name: Package binaries
         run: npm run make
-        env:
-          WINDOWS_CERT_FILE: ${{ secrets.WINDOWS_CERT_FILE }}
-          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
 
       # The dmg maker has no artifact-name template: it writes `clavis.dmg`, so the release
       # job's name-vs-tag verification rejected it and the first tag that ran that check
@@ -392,7 +400,7 @@ jobs:
         run: echo "ref=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: clavis-${{ matrix.os }}-${{ steps.artifact.outputs.ref }}
           path: |
@@ -405,6 +413,9 @@ jobs:
           if-no-files-found: error
 
   release:
+    # The only job that publishes, so the only one that needs a write token (REL-04).
+    permissions:
+      contents: write
     # `build` and `e2e-cross` (REL-02). The release is gated on a green cross-platform
     # run: a tag that pushes Windows or macOS e2e red no longer publishes. `e2e-cross`
     # runs on tags (and on `workflow_dispatch`), so on a tag push both the cross legs
@@ -423,10 +434,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           path: dist
           pattern: clavis-*
@@ -435,6 +446,10 @@ jobs:
       - name: Verify downloaded artifacts (checksum + name match)
         shell: bash
         run: |
+          # `pipefail` is what makes the digest step a real gate: without it a failing
+          # `sha256sum` is masked by `tee`'s exit status and the `|| exit 1` below would
+          # only ever catch `tee` itself.
+          set -o pipefail
           REF="${GITHUB_REF_NAME}"
           VERSION="${REF#v}"
           echo "Verifying artifacts for tag $REF (version $VERSION)"
@@ -442,13 +457,25 @@ jobs:
           COUNT=$(echo "$FILES" | grep -c '^' || true)
           echo "Artifacts found: $COUNT"
           if [ -z "$FILES" ]; then echo "FAIL: no artifacts"; exit 1; fi
+          # REL-04 / DOC-03: the digests used to be printed to the run log only, while
+          # README.md:30 promises published SHA-256 checksums. Writing them into `dist/`
+          # here — before the publish step — is what makes that true: `files: dist/**/*`
+          # picks the file up with no further change. The file is truncated first because
+          # `dist/` is a fresh download directory on a fresh runner, so a re-run can never
+          # inherit the previous run's lines.
+          #
+          # The digest is taken from INSIDE `dist/` (and the name check still uses the
+          # `dist/`-prefixed path), so the published lines name the bare asset — a user who
+          # downloads the assets into one folder can run `sha256sum -c SHA256SUMS` verbatim
+          # instead of having to strip the prefix.
+          : > dist/SHA256SUMS
           echo "$FILES" | while IFS= read -r f; do
             BASENAME=$(basename "$f")
             case "$BASENAME" in
               *"$VERSION"*) echo "OK name: $BASENAME" ;;
               *) echo "FAIL name mismatch: $BASENAME (expected version $VERSION)"; exit 1 ;;
             esac
-            sha256sum "$f" || exit 1
+            (cd dist && sha256sum "${f#dist/}") | tee -a dist/SHA256SUMS || exit 1
           done
         env:
           GITHUB_REF_NAME: ${{ github.ref_name }}
@@ -458,7 +485,7 @@ jobs:
         run: find dist -type f | sort
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           files: dist/**/*
           generate_release_notes: true
