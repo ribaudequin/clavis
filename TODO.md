@@ -163,6 +163,34 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
 - [ ] `PERF-01` `toast-vendor` chunk unreachable and `uuid` replaceable by `crypto.randomUUID`; `OBS-01`
       duplicated store/handler logging.
 
+- [ ] **DOC-03 — `README.md` says every release publishes SHA-256 checksums; the workflow only prints them
+      to the run log.** **Registered 2026-11-30** from a direct read of both files — found outside the
+      2026-10-30 audit, so it brings the Low list to **21** (20 from the audit + this one) and is not one of
+      its 45 findings.
+      - **The claim:** `README.md:30` — *"the build is reproducible on GitHub Actions, and every release
+        publishes SHA-256 checksums"*. (`README.md:137` is **accurate** and is not the defect: the workflow
+        does verify hashes + names before publishing.)
+      - **What the workflow does:** `.github/workflows/release.yml:435-452`, step
+        `Verify downloaded artifacts (checksum + name match)`, runs `sha256sum "$f" || exit 1` at **`:451`**
+        inside the `while` loop and writes the digest to **stdout only** — nothing is redirected to a file, so
+        it never enters `dist/`.
+      - **What ships:** `.github/workflows/release.yml:461-463` — `softprops/action-gh-release@v3` with
+        `files: dist/**/*`. `dist/` holds exactly the six binaries downloaded from the build matrix, so the
+        release page carries binaries and no checksum file.
+      - **Evidence that no such file exists anywhere:** `grep -rn "sha256sum"` outside `dist/`,
+        `node_modules/` and `MEMORY/snapshots/` matches **one** line (`.github/workflows/release.yml:451`);
+        no `SHA256SUMS` or `checksums.txt` is produced, referenced or uploaded by any script or workflow.
+      - **Impact:** a user who wants to verify a download must open the Actions log of the tag run and scroll
+        to that step. The README's integrity argument currently rests on an artifact that is not there.
+      - **Relationship to existing items:** the substance is already implied by **REL-04** ("publish
+        `SHA256SUMS`") and by `audits/audit_2026-10-30.md:583` ("users cannot verify downloads … the
+        verification step already computes the hashes"); this item exists so that the README↔CI divergence is
+        not lost inside the larger trust-boundary work, and so that closing REL-04 closes this too.
+      - **Fix (one of):** (a) `sha256sum "$f" >> dist/SHA256SUMS` in that same loop — `files: dist/**/*`
+        then publishes it automatically, and the README becomes true; or (b) correct `README.md:30` to say
+        the digests appear in the workflow log. **(a) is preferred**, because the documentation already
+        promises it and nothing else in the pipeline needs to change.
+
 ## Code audit 2026-10-17 — `audits/audit_2026-10-17.md`
 
 - [x] **QA-01/QA-02 (P0):** make the gates green again — `vitest` 549/549 passing, `typecheck:test` 0 errors; `tests/store.test.ts`, `tests/ViewDrawer.test.tsx`, `tests/encryption.test.ts`, `tests/ipc-handlers.test.ts`, `tests/CreateDrawerModal.test.tsx` reconciled. **Done 2026-10-26** (`tests/encryption.test.ts`: `importActual` spread fixed; fixtures e mocks atualizados).
