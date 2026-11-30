@@ -161,21 +161,12 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
 
 ### Low — post-1.0 polish (full table in report §6)
 
-- [ ] **DOC-04 — `SHA256SUMS` publishes CI-layout paths, not bare asset names (found 2026-11-30, on the first release that shipped it).**
-      - **What ships:** the six lines read `AppImage/x64/clavis-1.3.2-x64.AppImage`, `deb/x64/clavis_1.3.2_amd64.deb`,
-        `squirrel.windows/x64/clavis-1.3.2 Setup.exe`, `squirrel.windows/x64/…-full.nupkg`, `zip/win32/x64/…zip`,
-        and one bare `clavis-1.3.2.dmg` (the `.dmg` maker writes to `out/make/` root).
-      - **Cause:** `upload-artifact` is given `path: out/make/**/*`, so the matrix layout (`AppImage/x64`, `deb/x64`,
-        `squirrel.windows/x64`, `zip/win32/x64`) is preserved; `download-artifact` with `merge-multiple: true`
-        recreates it under `dist/`. The REL-04 line strips only the `dist/` prefix, so the maker subdirectory stays.
-      - **Impact:** the digests are **correct** (all six verified 2026-11-30), but a user who downloads the assets into
-        one folder cannot run `sha256sum -c SHA256SUMS` verbatim — it needs `sed 's|  .*/|  |'` first. The README's
-        integrity claim is satisfied; the ergonomics are not.
-      - **Fix:** emit the basename only — `(cd dist && sha256sum "$(basename "$f")")` — in the verify step
-        (`.github/workflows/release.yml`, step `Verify downloaded artifacts (checksum + name match)`). Asset names are
-        unique across the matrix, so no collision. Note the pre-existing **space** in `clavis-1.3.2 Setup.exe`
-        (Squirrel maker, REL-06 territory): a quoted `"$(basename …)"` keeps it a single field.
-      - **Not fixed in v1.3.2** — it would have needed a second tag; recorded here instead.
+- [x] **DOC-04 — `SHA256SUMS` publishes CI-layout paths, not bare asset names (found 2026-11-30, on the first release that shipped it).**
+      - **What shipped:** v1.3.2's six lines read `AppImage/x64/…`, `deb/x64/…`, `squirrel.windows/x64/…` (plus one bare `.dmg`); v1.3.3 fixed the directories but left the maker's space in `clavis-1.3.3 Setup.exe` while GitHub's asset is `clavis-1.3.3.Setup.exe`.
+      - **Cause:** `upload-artifact` is given `path: out/make/**/*`, so the matrix layout is preserved and `download-artifact --merge-multiple` recreates it under `dist/`; a `cd dist` + basename cannot work because the files are not directly in `dist/`. Separately, **GitHub replaces spaces with dots in release asset names**, so the checksum line must carry the post-upload name.
+      - **Impact (then):** the digests were always **correct** (all re-verified after download), but `sha256sum -c SHA256SUMS` needed `sed` in v1.3.2 and a rename in v1.3.3.
+      - **CLOSED 2026-11-30 (`45a381b` → tag `v1.3.4`):** the verify step now prints `hash  basename` with `${BASENAME// /.}`; the published file verifies **6/6 `SUCESSO`** with a verbatim `sha256sum -c SHA256SUMS` from a plain download folder (measured on the real v1.3.4 assets).
+      - **Residual, deliberate:** the `.exe` asset name is now a dot-name, so it no longer matches the maker's filename in any local build log — that is GitHub's normalisation, not a defect.
 
 - [ ] `ARCH-03` `require()` inside functions + `as string`; `ARCH-04` duplicated types and dead `DrawerMetadata`.
 - [ ] `QA-05` vacuous smoke tests inflate the count; `QA-06` `npm run typecheck` excludes `src/renderer`.
@@ -1277,6 +1268,7 @@ placeholders and is now 4 real cases driving the real components. **Extended:** 
 `~40 MB` worst case in `importDrawerRaw` was **documented** rather than reduced.
 
 ## Progress
+- **2026-11-30 — `v1.3.4` published; DOC-04 closed and the checksum file verifies 6/6 verbatim.** Two tags in a row for one line of YAML: `v1.3.3` (`8d1e846`) replaced the CI-layout paths with bare basenames, and the post-publish check then showed the last edge case — **GitHub renames assets, spaces become dots**, so the Squirrel `clavis-1.3.3 Setup.exe` is published as `clavis-1.3.3.Setup.exe` and that one line failed `sha256sum -c` while the digest was right. `v1.3.4` (`45a381b`) prints `hash  basename` with `${BASENAME// /.}`. **Measured on the real assets:** `sha256sum -c SHA256SUMS` → **6/6 `SUCESSO`**, no post-processing. **Also measured, and worth keeping:** the first `v1.3.4` tag run **failed** because `build (macos-latest)` was cancelled after 15 min in the arm64 queue (never started a step) — `release` was **skipped**, so the REL-02 gate did its job and nothing was published; `gh run rerun --failed` re-ran the leg and the release published. 9/9 green on the rerun.
 - **2026-11-30 — `v1.3.2` published; the REL-04 workflow proved itself on its first tag.** Tag `v1.3.2` at `efa7ef2`,
   tag run `46443949472` **9/9 green** (`quality`, `e2e (en)`, `e2e (pt)`, both `e2e-cross` legs, three `build`
   targets, `release`). Release published with **7 assets** — the six binaries plus `SHA256SUMS` — `prerelease: false`,
