@@ -466,14 +466,14 @@ jobs:
           #
           # The digest is taken over the `dist/`-prefixed path (the layout the artifacts
           # really have: `dist/AppImage/x64/…`, `dist/deb/x64/…`, `dist/squirrel.windows/x64/…`)
-          # and `sed` then rewrites the line to the BASENAME, so a user who downloads the
+          # and the line is then printed as `hash  basename`, so a user who downloads the
           # assets into one folder runs `sha256sum -c SHA256SUMS` verbatim.
           #
-          # DOC-04 was the first attempt at this: stripping only the `dist/` prefix left the
-          # maker subdirectory behind, and a `cd dist` + basename does not work either —
-          # the files are not directly in `dist/`. Asset names are unique across the matrix,
-          # so the basename is unambiguous, and it keeps the **space** in
-          # `clavis-1.3.2 Setup.exe` (Squirrel maker) inside one field.
+          # DOC-04 took two attempts: stripping only the `dist/` prefix left the maker
+          # subdirectory behind, and a `cd dist` + basename does not work either — the files
+          # are not directly in `dist/`. Asset names are unique across the matrix, so the
+          # basename is unambiguous. The remaining subtlety is the Squirrel `.exe`, whose
+          # maker name contains a space while GitHub's asset name does not (see below).
           : > dist/SHA256SUMS
           echo "$FILES" | while IFS= read -r f; do
             BASENAME=$(basename "$f")
@@ -481,7 +481,12 @@ jobs:
               *"$VERSION"*) echo "OK name: $BASENAME" ;;
               *) echo "FAIL name mismatch: $BASENAME (expected version $VERSION)"; exit 1 ;;
             esac
-            sha256sum "$f" | sed "s|  .*/|  |" | tee -a dist/SHA256SUMS || exit 1
+            # GitHub replaces spaces with DOTS in release asset names, so the line must carry
+            # the name the user actually downloads (`clavis-1.3.3.Setup.exe`), not the
+            # maker's `clavis-1.3.3 Setup.exe` — otherwise `sha256sum -c` fails on that one
+            # asset while the digest itself is correct.
+            HASH=$(sha256sum "$f" | cut -d' ' -f1) || exit 1
+            printf '%s  %s\n' "$HASH" "${BASENAME// /.}" | tee -a dist/SHA256SUMS || exit 1
           done
         env:
           GITHUB_REF_NAME: ${{ github.ref_name }}

@@ -1,5 +1,17 @@
 # Changelog — Clavis
 
+## v1.3.4 (2026-11-30)
+
+### Fixed (DOC-04, residual — the `.exe` line now matches the downloaded filename)
+
+- **GitHub renames release assets: spaces become dots.** The Squirrel maker emits `clavis-1.3.4 Setup.exe`; the published asset is `clavis-1.3.4.Setup.exe`. v1.3.3's `SHA256SUMS` therefore carried the maker's name, and `sha256sum -c` failed on that single line while the digest itself was correct (verified: renaming the file makes it `SUCESSO`).
+- **The fix** prints the line as `hash  basename` with spaces normalised to dots, so the file names exactly what the release page offers. All six assets now verify with a verbatim `sha256sum -c SHA256SUMS` from a plain download folder (simulated against the real `dist/` layout, including the space-named `.exe`).
+
+### Quality
+
+- 602/602 vitest, lint 0, typecheck 0, typecheck:test 0, `npm audit --omit=dev` 0.
+- No `src/` change.
+
 ## v1.3.3 (2026-11-30)
 
 ### Fixed (DOC-04 — `SHA256SUMS` is now usable verbatim)
