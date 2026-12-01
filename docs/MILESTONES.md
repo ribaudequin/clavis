@@ -3,7 +3,7 @@
 Status of the plan's milestones, checked against the code rather than against the plan. Every row states
 what was measured and when; a row that cannot be verified is marked `❌` and says what is missing.
 
-Last release: **`v1.3.5`** (2026-12-01, tag `v1.3.5`).
+Last release: **`v1.3.5`** (2026-12-01, tag run `46703538459` — 9/9 green, 7 assets, `prerelease: false`).
 Next milestone: **post-1.0** — the Medium/Low findings in `audits/audit_2026-10-30.md`.
 
 ---
@@ -101,7 +101,7 @@ signing decision (`REL-06`) and the `clean` target's `rm -rf` on the Windows mat
 
 | Item | Status |
 |---|---|
-| Tag and release | ✅ `v1.3.5`; **ARCH-01** (`handleValidated()`, 820 → 751 lines) and **ARCH-02** (`Result<T>` on `checkUpdate`/`getUnlockDelay`/`getAppVersion`, new `UPDATE_CHECK_FAILED`) closed |
+| Tag and release | ✅ `v1.3.5` at `fc579e1`; tag run `46703538459` **9/9 green**; 7 assets, `prerelease: false`, `/releases/latest` = `v1.3.5`; **ARCH-01** (`handleValidated()`, 820 → 751 lines) and **ARCH-02** (`Result<T>` on `checkUpdate`/`getUnlockDelay`/`getAppVersion`, new `UPDATE_CHECK_FAILED`) closed |
 | Gates | ✅ lint 0 · both typechecks 0 · **603/603** vitest in 63 files · local `clavis-1.3.5-x64.AppImage` · e2e **19/19** against that AppImage |
 
 ## v1.3.4 — shipped 2026-11-30

@@ -9,10 +9,15 @@
 - **`CreditsModal` says when it could not check.** A `role="status"` notice replaces the silent omission of the version line; new `msg.update_check_failed` and `error.update_check_failed` keys in both locales (`ERROR_MESSAGE_KEYS` is `Record<ErrorCode, string>`, so a missing translation is a build error).
 - **Dead bilingual strings removed.** `getLocale()` existed only to build three main-process messages that never reached the user — the renderer translates by `ErrorCode` via `tError()`.
 
+### Security
+
+- **`cross-spawn` 7.0.6 → 7.1.2** (GHSA-ghv9-86vm-4v8m, critical: command injection on Windows when spawning batch files). Transitive through the Forge 6.4.2 toolchain (`@malept/cross-spawn-promise`); `npm audit --omit=dev` is back to 0.
+
 ### Quality
 
 - 603/603 vitest, lint 0, typecheck 0, typecheck:test 0, `npm run build` OK.
-- Local `clavis-1.3.5-x64.AppImage` built with `scripts/build-appimage-local.mjs`; e2e **19/19** against it (`xvfb-run -a npm run test:e2e`).
+- Local `clavis-1.3.5-x64.AppImage` built with `scripts/build-appimage-local.mjs`; e2e **19/19** against it (`xvfb-run -a npm run test:e2e`). The update-check failure notice was confirmed visually in airplane mode.
+- Tag run `46703538459` **9/9 green**; 7 assets, `prerelease: false`, `/releases/latest` = `v1.3.5`.
 
 ## v1.3.4 (2026-11-30)
 
