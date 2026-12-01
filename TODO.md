@@ -136,10 +136,22 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
       `WINDOWS_CERT_FILE`/`WINDOWS_CERT_PASSWORD` env vars removed, `SECURITY.md` and
       `docs/clavis-ci-cd-setup.md` corrected. Gates: lint 0, both typechecks 0, 602/602 vitest.
       **Not yet exercised by a tag** — the first release after this commit is the real test.
-- [ ] **ARCH-01** — `registerIpcHandlers` is 604 lines of duplicated try/catch/Zod branches; extract
+- [x] **ARCH-01** — `registerIpcHandlers` is 604 lines of duplicated try/catch/Zod branches; extract
       `handleValidated()` and delete the dead bilingual strings (`ipc-handlers.ts:540,568,578`).
-- [ ] **ARCH-02** — `getUnlockDelay` / `getAppVersion` / `checkUpdate` bypass `Result<T>`; wrap them so the
+      **DONE 2026-12-01** (`364ab33`): `handleValidated()` is the one owner of the Zod → `Result`
+      mapping (optional `mapZodError` for create-drawer's password policy and save-drawer's
+      code-point cap, optional `context` so the debug log keeps `id`/`titleLength`); six channels
+      converted, the non-schema channels left alone. `getLocale()` and the three bilingual strings
+      are gone — the renderer translates by `ErrorCode` via `tError()`. 820 → 751 lines.
+      Gates: lint 0 · both typechecks 0 · 602/602.
+- [x] **ARCH-02** — `getUnlockDelay` / `getAppVersion` / `checkUpdate` bypass `Result<T>`; wrap them so the
       renderer can tell "no update" from "GitHub unreachable".
+      **DONE 2026-12-01** (`4531df5`): `checkUpdate` → `Result<{tag_name?}|null>` with the new
+      `UPDATE_CHECK_FAILED` code for a timeout, refused redirect, non-2xx or unparseable payload;
+      `ok:true,data:null` means up to date. `getUnlockDelay`/`getAppVersion` carry the same envelope;
+      the renderer treats a non-ok delay as "no wait". `CreditsModal` renders a `role="status"` notice
+      (new i18n keys in both locales; `Record<ErrorCode,string>` makes a missing translation a build
+      error). Gates: lint 0 · both typechecks 0 · **603/603** · build OK.
 - [x] **UX-02** — `PasswordModal` declares the focus trap after the input-focus effect, so it snapshots the
       input and restores focus to `<body>`; move `useFocusTrap` first. Test focus return.
       **DONE 2026-11-19:** moved `useFocusTrap` before the input-focus effect in `PasswordModal.tsx:42-48`; all 588 unit + 14 e2e pass.
@@ -1268,6 +1280,13 @@ placeholders and is now 4 real cases driving the real components. **Extended:** 
 `~40 MB` worst case in `importDrawerRaw` was **documented** rather than reduced.
 
 ## Progress
+- **2026-12-01 — ARCH-01 + ARCH-02 closed; AppImage rebuilt and 19/19 e2e green on it.** `364ab33` extracted
+  `handleValidated()` (six channels, 820 → 751 lines) and deleted `getLocale()` plus the three dead bilingual
+  strings; `4531df5` put `Result<T>` on `getUnlockDelay`/`getAppVersion`/`checkUpdate`, added
+  `UPDATE_CHECK_FAILED`, and made `CreditsModal` say the check failed instead of silently dropping the version
+  line. Gates on the final tree: lint 0 · `typecheck` 0 · `typecheck:test` 0 · **603/603** vitest (63 files) ·
+  `npm run build` OK · `node scripts/build-appimage-local.mjs` OK (`clavis-1.3.4-x64.AppImage`, 127 MB) ·
+  `xvfb-run -a npm run test:e2e` **19/19 against that AppImage**. **Open:** 2 Medium (REL-05/06/07) + 20 Low.
 - **2026-11-30 — `v1.3.4` published; DOC-04 closed and the checksum file verifies 6/6 verbatim.** Two tags in a row for one line of YAML: `v1.3.3` (`8d1e846`) replaced the CI-layout paths with bare basenames, and the post-publish check then showed the last edge case — **GitHub renames assets, spaces become dots**, so the Squirrel `clavis-1.3.3 Setup.exe` is published as `clavis-1.3.3.Setup.exe` and that one line failed `sha256sum -c` while the digest was right. `v1.3.4` (`45a381b`) prints `hash  basename` with `${BASENAME// /.}`. **Measured on the real assets:** `sha256sum -c SHA256SUMS` → **6/6 `SUCESSO`**, no post-processing. **Also measured, and worth keeping:** the first `v1.3.4` tag run **failed** because `build (macos-latest)` was cancelled after 15 min in the arm64 queue (never started a step) — `release` was **skipped**, so the REL-02 gate did its job and nothing was published; `gh run rerun --failed` re-ran the leg and the release published. 9/9 green on the rerun.
 - **2026-11-30 — `v1.3.2` published; the REL-04 workflow proved itself on its first tag.** Tag `v1.3.2` at `efa7ef2`,
   tag run `46443949472` **9/9 green** (`quality`, `e2e (en)`, `e2e (pt)`, both `e2e-cross` legs, three `build`
