@@ -69,11 +69,6 @@ const CHECK_UPDATE_REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
 // headroom and small enough that a hostile response cannot exhaust the main process.
 const CHECK_UPDATE_MAX_BODY_CHARS = 256 * 1024;
 
-function getLocale(): string {
-  const lang = process.env.LANG || process.env.LC_ALL || process.env.LC_MESSAGES || 'en';
-  return lang.toLowerCase().startsWith('pt') ? 'pt' : 'en';
-}
-
 export function clearImportTimers(): void {
   importTimers.forEach((t) => clearTimeout(t));
   importTimers.length = 0;
@@ -168,6 +163,53 @@ function isPasswordPolicyIssue(issue: z.core.$ZodIssue): boolean {
   return issue.path[0] === 'password' && issue.code === 'custom';
 }
 
+/**
+ * The one owner of the Zod → Result mapping.
+ *
+ * Every schema-validated channel used to repeat the same try / ZodError /
+ * generic-error scaffolding, which meant a new channel could invent a fourth
+ * error shape by copying the wrong one. The scaffolding lives here; a handler
+ * supplies only its schema, its body and the failure it reports when the body
+ * throws something that is not a validation error.
+ *
+ * `mapZodError` is the escape hatch for the two channels that must answer a
+ * specific code instead of VALIDATION_ERROR (create-drawer's password policy,
+ * save-drawer's code-point cap). Returning null falls through to the generic
+ * validation answer.
+ */
+async function handleValidated<S, D>(
+  handler: string,
+  schema: z.ZodType<S>,
+  args: unknown,
+  body: (validated: S) => Promise<Result<D>>,
+  failure: { code: ErrorCode; message: string },
+  options?: {
+    context?: Record<string, unknown>;
+    mapZodError?: (error: z.ZodError) => Result<D> | null;
+  },
+): Promise<Result<D>> {
+  try {
+    logger.debug('IPC handler called', { handler, ...options?.context });
+    const validated = schema.parse(args);
+    return await body(validated);
+  } catch (e) {
+    if (e instanceof z.ZodError) {
+      logger.warn(`${handler} validation failed`, { issues: e.issues.length });
+      const mapped = options?.mapZodError?.(e);
+      if (mapped) return mapped;
+      return {
+        ok: false,
+        error: {
+          code: ErrorCode.VALIDATION_ERROR,
+          message: e.issues[0]?.message || 'Validation failed',
+        },
+      };
+    }
+    logger.error(`${handler} failed`, { error: e instanceof Error ? e.message : String(e) });
+    return { ok: false, error: { code: failure.code, message: failure.message } };
+  }
+}
+
 export function registerIpcHandlers(deps: IpcDeps): void {
   const { ipcMain, dialog } = deps;
   // The policy has one owner; this is the only way either reader gets to it.
@@ -191,115 +233,75 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     return { ok: true, data: result.drawers };
   });
 
-  ipcMain.handle(CHANNELS.CREATE_DRAWER, async (_e, title: string, password: string): Promise<Result<EncryptedDrawer>> => {
-    try {
-      logger.debug('IPC handler called', { handler: 'create-drawer', titleLength: title?.length || 0 });
-      const validated = CreateDrawerSchema.parse({ title, password });
-      const data = await createDrawer(validated.title, validated.password);
-      logger.info('Drawer created', { id: data.id, titleLength: data.title?.length || 0 });
-      return { ok: true, data };
-    } catch (e) {
-      if (e instanceof z.ZodError) {
-        logger.warn('create-drawer validation failed', { issues: e.issues.length });
-        // Checked before the generic branch so a weak password reaches the renderer as
-        // the one code with a translation for it. PASSWORD_TOO_SHORT wins over a
-        // co-occurring too_big because a password over 128 characters is still not
-        // policy-compliant, and the fix the user needs is a different password.
-        const policyIssue = e.issues.find(isPasswordPolicyIssue);
-        if (policyIssue) {
+  ipcMain.handle(CHANNELS.CREATE_DRAWER, async (_e, title: string, password: string): Promise<Result<EncryptedDrawer>> =>
+    handleValidated(
+      'create-drawer',
+      CreateDrawerSchema,
+      { title, password },
+      async (validated) => {
+        const data = await createDrawer(validated.title, validated.password);
+        logger.info('Drawer created', { id: data.id, titleLength: data.title?.length || 0 });
+        return { ok: true, data };
+      },
+      { code: ErrorCode.WRITE_FAILED, message: 'Failed to create drawer' },
+      {
+        context: { titleLength: title?.length || 0 },
+        mapZodError: (e) => {
+          // Checked before the generic branch so a weak password reaches the renderer as
+          // the one code with a translation for it. PASSWORD_TOO_SHORT wins over a
+          // co-occurring too_big because a password over 128 characters is still not
+          // policy-compliant, and the fix the user needs is a different password.
+          const policyIssue = e.issues.find(isPasswordPolicyIssue);
+          if (!policyIssue) return null;
           logger.warn('create-drawer password policy violated', {});
           return {
             ok: false,
-            error: {
-              code: ErrorCode.PASSWORD_TOO_SHORT,
-              message: policyIssue.message,
-              // details: undefined (ERR-01 fixed).issues,
-            },
+            error: { code: ErrorCode.PASSWORD_TOO_SHORT, message: policyIssue.message },
           };
-        }
-        return {
-          ok: false,
-          error: {
-            code: ErrorCode.VALIDATION_ERROR,
-            message: e.issues[0]?.message || 'Validation failed',
-            // details: undefined (ERR-01 fixed).issues,
-          },
-        };
-      }
-      logger.error('create-drawer failed', { error: e instanceof Error ? e.message : String(e) });
-      return {
-        ok: false,
-        error: {
-          code: ErrorCode.WRITE_FAILED,
-          message: 'Failed to create drawer',
-          // details: undefined (ERR-01 fixed),
         },
-      };
-    }
-  });
+      },
+    ),
+  );
 
-  ipcMain.handle(CHANNELS.UNLOCK_DRAWER, async (_e, id: string, password: string): Promise<Result<{ title: string; content: string; iconData: string } | null>> => {
-    try {
-      logger.debug('IPC handler called', { handler: 'unlock-drawer', id });
-      const validated = UnlockDrawerSchema.parse({ id, password });
-
-      // P0.6 — Rate limiting
-      const delay = unlockDelayFor(validated.id);
-      if (delay > 0) {
-        logger.warn('Unlock rate-limited', { id, delayMs: delay });
-        await new Promise((resolve) => setTimeout(resolve, delay));
-      }
-
-      const result = await unlockDrawer(validated.id, validated.password);
-      if (!result.ok) {
-        // P0.6 — Only a wrong password is a guess. An oversized, corrupt or
-        // unreadable drawer is not evidence of anything, and counting those walked
-        // users into the lockout for a password that was never incorrect.
-        if (result.reason === 'wrong_password') {
-          const state = unlockRateLimits.get(validated.id) || { count: 0, lastAttempt: 0 };
-          state.count += 1;
-          state.lastAttempt = Date.now();
-          unlockRateLimits.set(validated.id, state);
-          logger.warn('Unlock failed: incorrect password', { id, attemptCount: state.count });
-        } else {
-          logger.warn('Unlock refused', { id, reason: result.reason });
+  ipcMain.handle(CHANNELS.UNLOCK_DRAWER, async (_e, id: string, password: string): Promise<Result<{ title: string; content: string; iconData: string } | null>> =>
+    handleValidated(
+      'unlock-drawer',
+      UnlockDrawerSchema,
+      { id, password },
+      async (validated) => {
+        // P0.6 — Rate limiting
+        const delay = unlockDelayFor(validated.id);
+        if (delay > 0) {
+          logger.warn('Unlock rate-limited', { id, delayMs: delay });
+          await new Promise((resolve) => setTimeout(resolve, delay));
         }
-        const mapped = UNLOCK_ERRORS[result.reason];
-        return {
-          ok: false,
-          error: {
-            code: mapped.code,
-            message: mapped.message,
-          },
-        };
-      }
-      // Success: reset rate limit
-      unlockRateLimits.delete(validated.id);
-      logger.info('Drawer unlocked', { id });
-      return { ok: true, data: result.data };
-    } catch (e) {
-      if (e instanceof z.ZodError) {
-        logger.warn('unlock-drawer validation failed', { issues: e.issues.length });
-        return {
-          ok: false,
-          error: {
-            code: ErrorCode.VALIDATION_ERROR,
-            message: e.issues[0]?.message || 'Validation failed',
-            // details: undefined (ERR-01 fixed).issues,
-          },
-        };
-      }
-      logger.error('unlock-drawer failed', { id, error: e instanceof Error ? e.message : String(e) });
-      return {
-        ok: false,
-        error: {
-          code: ErrorCode.DECRYPT_FAILED,
-          message: 'Failed to unlock drawer',
-          // details: undefined (ERR-01 fixed),
-        },
-      };
-    }
-  });
+
+        const result = await unlockDrawer(validated.id, validated.password);
+        if (!result.ok) {
+          // P0.6 — Only a wrong password is a guess. An oversized, corrupt or
+          // unreadable drawer is not evidence of anything, and counting those walked
+          // users into the lockout for a password that was never incorrect.
+          if (result.reason === 'wrong_password') {
+            const state = unlockRateLimits.get(validated.id) || { count: 0, lastAttempt: 0 };
+            state.count += 1;
+            state.lastAttempt = Date.now();
+            unlockRateLimits.set(validated.id, state);
+            logger.warn('Unlock failed: incorrect password', { id, attemptCount: state.count });
+          } else {
+            logger.warn('Unlock refused', { id, reason: result.reason });
+          }
+          const mapped = UNLOCK_ERRORS[result.reason];
+          return { ok: false, error: { code: mapped.code, message: mapped.message } };
+        }
+        // Success: reset rate limit
+        unlockRateLimits.delete(validated.id);
+        logger.info('Drawer unlocked', { id });
+        return { ok: true, data: result.data };
+      },
+      { code: ErrorCode.DECRYPT_FAILED, message: 'Failed to unlock drawer' },
+      { context: { id } },
+    ),
+  );
 
   // UX-08 — How long the *next* attempt on this drawer would wait.
   //
@@ -332,179 +334,131 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     }
   });
 
-  ipcMain.handle(CHANNELS.SAVE_DRAWER, async (_e, id: string, password: string, title: string, content: string): Promise<Result<void>> => {
-    try {
-      logger.debug('IPC handler called', { handler: 'save-drawer', id });
-      const validated = SaveDrawerSchema.parse({ id, password, title, content });
-      const result = await saveDrawer(validated.id, validated.password, validated.title, validated.content);
-      if (!result.ok) {
-        const mapped = SAVE_ERRORS[result.reason];
-        logger.warn('Save refused', { id, reason: result.reason });
-        return {
-          ok: false,
-          error: {
-            code: mapped.code,
-            message: mapped.message,
-          },
-        };
-      }
-      logger.info('Drawer saved', { id });
-      return { ok: true, data: undefined };
-    } catch (e) {
-      if (e instanceof z.ZodError) {
-        logger.warn('save-drawer validation failed', { issues: e.issues.length });
-        // Zod tags every .max() violation with code 'too_big' regardless of the message,
-        // so that is the whole test. The message used to be sniffed for the word
-        // "maximum" as a fallback — dead, because the code check always fires first, and
-        // actively harmful, because any validation message containing that word would be
-        // misreported as a size refusal.
-        //
-        // SAV-01 — This branch is the *code-point* cap, not the byte cap: it fires on
-        // content that is too long by characters, while encrypt()'s ContentTooLargeError
-        // fires on content that is too large by UTF-8 bytes. CONTENT_TOO_LARGE is left to
-        // the byte cap and the drawer-file cap, so the user can be told which limit
-        // refused the save (see error.content_too_long in the i18n error map).
-        const isTooBig = e.issues.some((iss) => iss.code === 'too_big');
-        return {
-          ok: false,
-          error: {
-            code: isTooBig ? ErrorCode.CONTENT_TOO_LONG : ErrorCode.VALIDATION_ERROR,
-            message: isTooBig ? 'Content exceeds the maximum length' : (e.issues[0]?.message || 'Validation failed'),
-          },
-        };
-      }
-      logger.error('save-drawer failed', { id, error: e instanceof Error ? e.message : String(e) });
-      return {
-        ok: false,
-        error: {
-          code: ErrorCode.WRITE_FAILED,
-          message: 'Failed to save drawer',
-          // details: undefined (ERR-01 fixed),
-        },
-      };
-    }
-  });
-
-  ipcMain.handle(CHANNELS.DELETE_DRAWER, async (_e, id: string): Promise<Result<void>> => {
-    try {
-      logger.debug('IPC handler called', { handler: 'delete-drawer', id });
-      const validated = DeleteDrawerSchema.parse({ id });
-      const result = await deleteDrawer(validated.id);
-      if (!result.ok) {
-        if (result.reason === 'not_found') {
-          logger.warn('Delete failed: drawer not found', { id });
+  ipcMain.handle(CHANNELS.SAVE_DRAWER, async (_e, id: string, password: string, title: string, content: string): Promise<Result<void>> =>
+    handleValidated(
+      'save-drawer',
+      SaveDrawerSchema,
+      { id, password, title, content },
+      async (validated) => {
+        const result = await saveDrawer(validated.id, validated.password, validated.title, validated.content);
+        if (!result.ok) {
+          const mapped = SAVE_ERRORS[result.reason];
+          logger.warn('Save refused', { id, reason: result.reason });
+          return { ok: false, error: { code: mapped.code, message: mapped.message } };
+        }
+        logger.info('Drawer saved', { id });
+        return { ok: true, data: undefined };
+      },
+      { code: ErrorCode.WRITE_FAILED, message: 'Failed to save drawer' },
+      {
+        context: { id },
+        mapZodError: (e) => {
+          // Zod tags every .max() violation with code 'too_big' regardless of the message,
+          // so that is the whole test. The message used to be sniffed for the word
+          // "maximum" as a fallback — dead, because the code check always fires first, and
+          // actively harmful, because any validation message containing that word would be
+          // misreported as a size refusal.
+          //
+          // SAV-01 — This branch is the *code-point* cap, not the byte cap: it fires on
+          // content that is too long by characters, while encrypt()'s ContentTooLargeError
+          // fires on content that is too large by UTF-8 bytes. CONTENT_TOO_LARGE is left to
+          // the byte cap and the drawer-file cap, so the user can be told which limit
+          // refused the save (see error.content_too_long in the i18n error map).
+          if (!e.issues.some((iss) => iss.code === 'too_big')) return null;
           return {
             ok: false,
             error: {
-              code: ErrorCode.FILE_NOT_FOUND,
-              message: 'Drawer not found',
+              code: ErrorCode.CONTENT_TOO_LONG,
+              message: 'Content exceeds the maximum length',
+            },
+          };
+        },
+      },
+    ),
+  );
+
+  ipcMain.handle(CHANNELS.DELETE_DRAWER, async (_e, id: string): Promise<Result<void>> =>
+    handleValidated(
+      'delete-drawer',
+      DeleteDrawerSchema,
+      { id },
+      async (validated) => {
+        const result = await deleteDrawer(validated.id);
+        if (!result.ok) {
+          if (result.reason === 'not_found') {
+            logger.warn('Delete failed: drawer not found', { id });
+            return {
+              ok: false,
+              error: { code: ErrorCode.FILE_NOT_FOUND, message: 'Drawer not found' },
+            };
+          }
+          // permission_denied
+          logger.error('Delete failed: permission denied', { id });
+          return {
+            ok: false,
+            error: {
+              code: ErrorCode.PERMISSION_DENIED,
+              message: 'Permission denied — cannot delete drawer',
             },
           };
         }
-        // permission_denied
-        logger.error('Delete failed: permission denied', { id });
-        return {
-          ok: false,
-          error: {
-            code: ErrorCode.PERMISSION_DENIED,
-            message: 'Permission denied — cannot delete drawer',
-          },
-        };
-      }
-      logger.info('Drawer deleted', { id });
-      return { ok: true, data: undefined };
-    } catch (e) {
-      if (e instanceof z.ZodError) {
-        logger.warn('delete-drawer validation failed', { issues: e.issues.length });
-        return {
-          ok: false,
-          error: {
-            code: ErrorCode.VALIDATION_ERROR,
-            message: e.issues[0]?.message || 'Validation failed',
-            // details: undefined (ERR-01 fixed).issues,
-          },
-        };
-      }
-      logger.error('delete-drawer failed', { id, error: e instanceof Error ? e.message : String(e) });
-      return {
-        ok: false,
-        error: {
-          code: ErrorCode.WRITE_FAILED,
-          message: 'Failed to delete drawer',
-          // details: undefined (ERR-01 fixed),
-        },
-      };
-    }
-  });
+        logger.info('Drawer deleted', { id });
+        return { ok: true, data: undefined };
+      },
+      { code: ErrorCode.WRITE_FAILED, message: 'Failed to delete drawer' },
+      { context: { id } },
+    ),
+  );
 
   // UX-06 — Export returns a token; renderer uses it to key the pending export
   // and refuses a second export while one is pending. The token is also used as
   // the download filename so the main process can correlate the download outcome.
   // pendingExports is exported at module top level.
 
-  ipcMain.handle(CHANNELS.EXPORT_DRAWER, async (_e, id: string): Promise<Result<{ token: string; content: string }>> => {
-    try {
-      logger.debug('IPC handler called', { handler: 'export-drawer', id });
-      const validated = ExportDrawerSchema.parse({ id });
-      const result = await readDrawerRaw(validated.id);
-      if (!result.ok) {
-        if (result.reason === 'not_found') {
-          logger.warn('Export failed: drawer not found', { id });
+  ipcMain.handle(CHANNELS.EXPORT_DRAWER, async (_e, id: string): Promise<Result<{ token: string; content: string }>> =>
+    handleValidated(
+      'export-drawer',
+      ExportDrawerSchema,
+      { id },
+      async (validated) => {
+        const result = await readDrawerRaw(validated.id);
+        if (!result.ok) {
+          if (result.reason === 'not_found') {
+            logger.warn('Export failed: drawer not found', { id });
+            return {
+              ok: false,
+              error: { code: ErrorCode.FILE_NOT_FOUND, message: 'Drawer not found' },
+            };
+          }
+          if (result.reason === 'too_large') {
+            logger.warn('Export failed: drawer too large', { id });
+            return {
+              ok: false,
+              error: {
+                code: ErrorCode.CONTENT_TOO_LARGE,
+                message: 'Drawer file exceeds the maximum size',
+              },
+            };
+          }
+          // unreadable
+          logger.error('Export failed: drawer unreadable', { id });
           return {
             ok: false,
             error: {
-              code: ErrorCode.FILE_NOT_FOUND,
-              message: 'Drawer not found',
+              code: ErrorCode.DRAWER_UNREADABLE,
+              message: 'Drawer file could not be read — check permissions',
             },
           };
         }
-        if (result.reason === 'too_large') {
-          logger.warn('Export failed: drawer too large', { id });
-          return {
-            ok: false,
-            error: {
-              code: ErrorCode.CONTENT_TOO_LARGE,
-              message: 'Drawer file exceeds the maximum size',
-            },
-          };
-        }
-        // unreadable
-        logger.error('Export failed: drawer unreadable', { id });
-        return {
-          ok: false,
-          error: {
-            code: ErrorCode.DRAWER_UNREADABLE,
-            message: 'Drawer file could not be read — check permissions',
-          },
-        };
-      }
-      const token = randomUUID();
-      pendingExports.set(token, result.data);
-      logger.info('Drawer exported', { id, token });
-      return { ok: true, data: { token, content: result.data } };
-    } catch (e) {
-      if (e instanceof z.ZodError) {
-        logger.warn('export-drawer validation failed', { issues: e.issues.length });
-        return {
-          ok: false,
-          error: {
-            code: ErrorCode.VALIDATION_ERROR,
-            message: e.issues[0]?.message || 'Validation failed',
-            // details: undefined (ERR-01 fixed).issues,
-          },
-        };
-      }
-      logger.error('export-drawer failed', { id, error: e instanceof Error ? e.message : String(e) });
-      return {
-        ok: false,
-        error: {
-          code: ErrorCode.WRITE_FAILED,
-          message: 'Failed to export drawer',
-          // details: undefined (ERR-01 fixed),
-        },
-      };
-    }
-  });
+        const token = randomUUID();
+        pendingExports.set(token, result.data);
+        logger.info('Drawer exported', { id, token });
+        return { ok: true, data: { token, content: result.data } };
+      },
+      { code: ErrorCode.WRITE_FAILED, message: 'Failed to export drawer' },
+      { context: { id } },
+    ),
+  );
 
   ipcMain.handle(CHANNELS.OPEN_FILE_DIALOG, async (): Promise<Result<{ token: string; fileName: string } | null>> => {
     try {
@@ -549,10 +503,8 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     }
   });
 
-  ipcMain.handle(CHANNELS.IMPORT_DRAWER, async (_e, token: string): Promise<Result<void>> => {
-    try {
-      logger.debug('IPC handler called', { handler: 'import-drawer' });
-      const validated = ImportDrawerSchema.parse({ token });
+  ipcMain.handle(CHANNELS.IMPORT_DRAWER, async (_e, token: string): Promise<Result<void>> =>
+    handleValidated('import-drawer', ImportDrawerSchema, { token }, async (validated) => {
       const filePath = allowedImportPaths.get(validated.token);
       if (!filePath) {
         logger.warn('import-drawer: invalid or expired token', {});
@@ -593,7 +545,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
               ok: false,
               error: {
                 code: ErrorCode.WRITE_FAILED,
-                message: getLocale() === 'pt' ? 'Ficheiro demasiado grande.' : 'File too large.',
+                message: 'File too large.',
               },
             };
           }
@@ -624,7 +576,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
             ok: false,
             error: {
               code: ErrorCode.WRITE_FAILED,
-              message: getLocale() === 'pt' ? 'Ficheiro demasiado grande.' : 'File too large.',
+              message: 'File too large.',
             },
           };
         }
@@ -634,7 +586,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
             ok: false,
             error: {
               code: ErrorCode.WRITE_FAILED,
-              message: getLocale() === 'pt' ? 'Gaveta já existe — a sobrescrita está bloqueada.' : 'Drawer already exists — overwrite blocked.',
+              message: 'Drawer already exists — overwrite blocked.',
             },
           };
         }
@@ -648,29 +600,8 @@ export function registerIpcHandlers(deps: IpcDeps): void {
           },
         };
       }
-    } catch (e) {
-      if (e instanceof z.ZodError) {
-        logger.warn('import-drawer validation failed', { issues: e.issues.length });
-        return {
-          ok: false,
-          error: {
-            code: ErrorCode.VALIDATION_ERROR,
-            message: e.issues[0]?.message || 'Validation failed',
-            // details: undefined (ERR-01 fixed).issues,
-          },
-        };
-      }
-      logger.error('import-drawer failed', { error: e instanceof Error ? e.message : String(e) });
-      return {
-        ok: false,
-        error: {
-          code: ErrorCode.WRITE_FAILED,
-          message: 'Failed to import drawer',
-          // details: undefined (ERR-01 fixed),
-        },
-      };
-    }
-  });
+    }, { code: ErrorCode.WRITE_FAILED, message: 'Failed to import drawer' }),
+  );
 
   ipcMain.handle(CHANNELS.GET_APP_VERSION, async (): Promise<string> => {
     return app.getVersion();
