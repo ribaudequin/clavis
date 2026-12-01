@@ -99,6 +99,7 @@ export const translations: Record<string, TranslationDict> = {
     'label.cryptocurrency': 'Criptomoeda',
     'msg.crypto_network_hint': '(qualquer cadeia compatível com EVM para ETH):',
     'msg.update_available': 'Nova versão disponível: {version}',
+    'msg.update_check_failed': 'Não foi possível verificar se há uma nova versão.',
     'msg.from_portugal': 'De Portugal, com amor.',
     'label.error_title': 'Algo correu mal',
     'msg.error_restart_hint': 'Ocorreu um erro inesperado. Reinicie a aplicação para continuar.',
@@ -124,6 +125,7 @@ export const translations: Record<string, TranslationDict> = {
     'error.directory_unreadable': 'A pasta das gavetas não pôde ser lida — verifique as permissões.',
     'error.drawer_unreadable': 'O ficheiro da gaveta não pôde ser lido — verifique as permissões.',
     'error.permission_denied': 'Permissão negada — não é possível eliminar a gaveta.',
+    'error.update_check_failed': 'Não foi possível contactar o GitHub para verificar atualizações.',
   },
   'en': {
     'app.title': 'Clavis',
@@ -215,6 +217,7 @@ export const translations: Record<string, TranslationDict> = {
     'label.cryptocurrency': 'Cryptocurrency',
     'msg.crypto_network_hint': '(any EVM-compatible chain for ETH):',
     'msg.update_available': 'New version available: {version}',
+    'msg.update_check_failed': 'Could not check for a new version.',
     'msg.from_portugal': 'From Portugal, with love.',
     'label.error_title': 'Something went wrong',
     'msg.error_restart_hint': 'An unexpected error occurred. Please restart the app to continue.',
@@ -240,6 +243,7 @@ export const translations: Record<string, TranslationDict> = {
     'error.directory_unreadable': 'The drawer folder could not be read — check permissions.',
     'error.drawer_unreadable': 'Drawer file could not be read — check permissions.',
     'error.permission_denied': 'Permission denied — cannot delete drawer.',
+    'error.update_check_failed': 'Could not reach GitHub to check for updates.',
   },
 };
 
@@ -313,6 +317,7 @@ const ERROR_MESSAGE_KEYS: Record<ErrorCode, string> = {
   [ErrorCode.DIRECTORY_UNREADABLE]: 'error.directory_unreadable',
   [ErrorCode.DRAWER_UNREADABLE]: 'error.drawer_unreadable',
   [ErrorCode.PERMISSION_DENIED]: 'error.permission_denied',
+  [ErrorCode.UPDATE_CHECK_FAILED]: 'error.update_check_failed',
 };
 
 export function tError(error: AppError): string {

@@ -133,13 +133,16 @@ function PasswordModal({
    * must not be written twice, or the countdown and the wait the user actually
    * serves become two different numbers.
    *
-   * It is defensive on purpose. A missing bridge, a rejected query or an answer
-   * that is not a finite positive number all mean "no wait" — never "do not
-   * unlock". A missing countdown must not cost the user their attempt.
+   * It is defensive on purpose. A missing bridge, a rejected query, a `Result`
+   * that is not ok or an answer that is not a finite positive number all mean
+   * "no wait" — never "do not unlock". A missing countdown must not cost the
+   * user their attempt.
    */
   async function queryUnlockDelay(id: string): Promise<number> {
     try {
-      const delay = await window.electronAPI?.getUnlockDelay?.(id);
+      const result = await window.electronAPI?.getUnlockDelay?.(id);
+      if (!result?.ok) return 0;
+      const delay = result.data;
       return typeof delay === 'number' && Number.isFinite(delay) && delay > 0 ? delay : 0;
     } catch {
       return 0;

@@ -6,6 +6,7 @@ import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 vi.mock('../src/renderer/hooks/useFocusTrap', () => ({ useFocusTrap: () => {} }));
 vi.mock('../src/renderer/hooks/useModalKeyboard', () => ({ useModalKeyboard: () => {} }));
 import PasswordModal from '../src/renderer/components/PasswordModal';
+import type { Result } from '../src/shared/types';
 
 const DRAWER_ID = '123e4567-e89b-12d3-a456-426614174000';
 
@@ -14,7 +15,7 @@ const DRAWER_ID = '123e4567-e89b-12d3-a456-426614174000';
 // "no wait" — but the bridge has to be there, exactly as it is in the app.
 beforeEach(() => {
   window.electronAPI = {
-    getUnlockDelay: async (): Promise<number> => 0,
+    getUnlockDelay: async (): Promise<Result<number>> => ({ ok: true, data: 0 }),
   } as unknown as Window['electronAPI'];
   cleanup();
 });

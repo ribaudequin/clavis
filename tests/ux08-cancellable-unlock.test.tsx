@@ -101,10 +101,10 @@ function buildStub(): Window['electronAPI'] {
     // The read-only query the countdown reads. It answers with the delay the
     // main process would apply, and it never refuses: a drawer id that is not
     // a drawer's has no delay to report.
-    getUnlockDelay: async (id: string): Promise<number> => {
+    getUnlockDelay: async (id: string): Promise<Result<number>> => {
       callOrder.push(`delay:${id}`);
       if (delayAnswer instanceof Error) throw delayAnswer;
-      return delayAnswer;
+      return { ok: true, data: delayAnswer };
     },
     saveDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     deleteDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
@@ -115,8 +115,8 @@ function buildStub(): Window['electronAPI'] {
       data: null,
     }),
     restartApp: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
-    getAppVersion: async (): Promise<string> => '0.0.0-test',
-    checkUpdate: async (): Promise<{ tag_name?: string } | null> => null,
+    getAppVersion: async (): Promise<Result<string>> => ({ ok: true, data: '0.0.0-test' }),
+    checkUpdate: async (): Promise<Result<{ tag_name?: string } | null>> => ({ ok: true, data: null }),
     // HYG-24 — The export download's outcome. No test here exports anything, so the
     // listener is a no-op that hands back the unsubscribe the renderer calls on unmount.
     onExportDownloadDone: () => () => {},

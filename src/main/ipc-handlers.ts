@@ -317,10 +317,10 @@ export function registerIpcHandlers(deps: IpcDeps): void {
   // It is a query, not a decision. The unlock path still computes the delay itself
   // at attempt time — if it started trusting this answer, a stale query would become
   // a wrong wait.
-  ipcMain.handle(CHANNELS.GET_UNLOCK_DELAY, async (_e, id: string): Promise<number> => {
+  ipcMain.handle(CHANNELS.GET_UNLOCK_DELAY, async (_e, id: string): Promise<Result<number>> => {
     try {
       const validated = DrawerIdSchema.parse({ id });
-      return unlockDelayFor(validated.id);
+      return { ok: true, data: unlockDelayFor(validated.id) };
     } catch (e) {
       // An id that is not a drawer's has no delay to report, and the unlock path
       // validates the same id on its own — so the honest answer here is "no wait",
@@ -330,7 +330,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
       logger.warn('get-unlock-delay: invalid drawer ID', {
         issues: e instanceof z.ZodError ? e.issues.length : 0,
       });
-      return 0;
+      return { ok: true, data: 0 };
     }
   });
 
@@ -603,11 +603,11 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     }, { code: ErrorCode.WRITE_FAILED, message: 'Failed to import drawer' }),
   );
 
-  ipcMain.handle(CHANNELS.GET_APP_VERSION, async (): Promise<string> => {
-    return app.getVersion();
+  ipcMain.handle(CHANNELS.GET_APP_VERSION, async (): Promise<Result<string>> => {
+    return { ok: true, data: app.getVersion() };
   });
 
-  ipcMain.handle(CHANNELS.CHECK_UPDATE, async (): Promise<{ tag_name?: string } | null> => {
+  ipcMain.handle(CHANNELS.CHECK_UPDATE, async (): Promise<Result<{ tag_name?: string } | null>> => {
     return new Promise((resolve) => {
       // Every hop is tracked, not only the newest: a chain is at most six requests,
       // and destroying one that has already completed is a no-op — whereas tracking
@@ -620,19 +620,35 @@ export function registerIpcHandlers(deps: IpcDeps): void {
       const timer = setTimeout(() => {
         inFlight.forEach((req) => req.destroy());
         logger.warn('check-update: request timed out', { timeoutMs: CHECK_UPDATE_TIMEOUT_MS });
-        settle(null);
+        fail();
       }, CHECK_UPDATE_TIMEOUT_MS);
 
       // Hoisted rather than a const arrow so it can close over `timer` above without
       // the two referring to each other through a temporal dead zone.
-      function settle(value: { tag_name?: string } | null): void {
+      function finish(result: Result<{ tag_name?: string } | null>): void {
         // A destroyed response can still emit `error` after the body cap refused it;
         // settling twice would only re-resolve an already-resolved promise, but the
         // guard keeps that path from clearing a timer that no longer exists.
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        resolve(value);
+        resolve(result);
+      }
+
+      // ARCH-02 — A successful check with no newer release and a check that never
+      // reached GitHub are different answers; only the second is a failure.
+      function settle(value: { tag_name?: string } | null): void {
+        finish({ ok: true, data: value?.tag_name ? value : null });
+      }
+
+      function fail(): void {
+        finish({
+          ok: false,
+          error: {
+            code: ErrorCode.UPDATE_CHECK_FAILED,
+            message: 'Could not reach GitHub to check for updates',
+          },
+        });
       }
 
       function requestRelease(url: string, redirectsLeft: number): void {
@@ -649,7 +665,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
               const location = res.headers.location;
               if (!location) {
                 logger.warn('check-update: redirect without a Location header', { status });
-                settle(null);
+                fail();
                 return;
               }
               if (redirectsLeft === 0) {
@@ -657,7 +673,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
                   max: CHECK_UPDATE_MAX_REDIRECTS,
                   status,
                 });
-                settle(null);
+                fail();
                 return;
               }
               let next: URL;
@@ -666,7 +682,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
                 next = new URL(location, url);
               } catch {
                 logger.warn('check-update: unparseable redirect location', { status });
-                settle(null);
+                fail();
                 return;
               }
               // Downgrading to http would send the same request in clear text; any
@@ -675,7 +691,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
                 logger.warn('check-update: refusing non-https redirect', {
                   protocol: next.protocol,
                 });
-                settle(null);
+                fail();
                 return;
               }
               requestRelease(next.toString(), redirectsLeft - 1);
@@ -686,7 +702,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
             // cannot tell apart from "up to date".
             if (status < 200 || status >= 300) {
               logger.warn('check-update: unexpected response status', { status });
-              settle(null);
+              fail();
               return;
             }
 
@@ -701,7 +717,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
                 // Stop the transfer, not just the accumulation: without the destroy
                 // the peer would keep streaming into a process that already answered.
                 res.destroy();
-                settle(null);
+                fail();
               }
             });
             res.on('end', () => {
@@ -711,21 +727,21 @@ export function registerIpcHandlers(deps: IpcDeps): void {
                 const parsed = GitHubReleaseSchema.safeParse(json);
                 if (!parsed.success) {
                   logger.warn('check-update: unexpected payload shape', { issues: parsed.error.issues.length });
-                  settle(null);
+                  fail();
                   return;
                 }
                 settle({ tag_name: parsed.data.tag_name });
               } catch {
-                settle(null);
+                fail();
               }
             });
             // A response stream can die or stall after the headers arrive, and the
             // request-level handler below never sees it.
-            res.on('error', () => settle(null));
+            res.on('error', () => fail());
           }
         );
         inFlight.add(req);
-        req.on('error', () => settle(null));
+        req.on('error', () => fail());
       }
 
       requestRelease(LATEST_RELEASE_URL, CHECK_UPDATE_MAX_REDIRECTS);

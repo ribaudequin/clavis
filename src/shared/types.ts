@@ -27,6 +27,10 @@ export enum ErrorCode {
   DRAWER_UNREADABLE = 'DRAWER_UNREADABLE',
   // A drawer could not be deleted due to permission denied (distinct from not found).
   PERMISSION_DENIED = 'PERMISSION_DENIED',
+  // ARCH-02 — The update check could not reach GitHub (timeout, redirect refusal, non-2xx,
+  // unparseable payload). Distinct from "no update available", which is a successful check
+  // whose answer is null.
+  UPDATE_CHECK_FAILED = 'UPDATE_CHECK_FAILED',
 }
 
 export interface AppError {
@@ -99,7 +103,7 @@ export interface ElectronAPI {
    * exact because the only writer of the counter is a failed attempt — the attempt in
    * question is the one about to be made.
    */
-  getUnlockDelay: (id: string) => Promise<number>;
+  getUnlockDelay: (id: string) => Promise<Result<number>>;
   saveDrawer: (id: string, password: string, title: string, content: string) => Promise<Result<void>>;
   deleteDrawer: (id: string) => Promise<Result<void>>;
   // UX-06 — Returns token + content; renderer uses token as pendingExports key.
@@ -119,6 +123,13 @@ export interface ElectronAPI {
   importDrawer: (token: string) => Promise<Result<void>>;
   openFile: () => Promise<Result<{ token: string; fileName: string } | null>>;
   restartApp: () => Promise<Result<void>>;
-  getAppVersion: () => Promise<string>;
-  checkUpdate: () => Promise<{ tag_name?: string } | null>;
+  getAppVersion: () => Promise<Result<string>>;
+  /**
+   * ARCH-02 — A failed check is a value, not an absence.
+   *
+   * `ok: false` means GitHub could not be reached; `ok: true, data: null` means the
+   * check succeeded and no newer release exists. Before this, both arrived as null and
+   * the About card silently dropped its version line when the network was down.
+   */
+  checkUpdate: () => Promise<Result<{ tag_name?: string } | null>>;
 }

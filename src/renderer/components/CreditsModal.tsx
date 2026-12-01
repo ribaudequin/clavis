@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { t } from '../../i18n';
+import type { Result } from '../../shared/types';
 import { toast } from 'react-hot-toast';
 import HeartIcon from '../../../icons/svg/heart.svg?react';
 import KoFiIcon from '../../../icons/svg/kofi-light.svg?react';
@@ -27,8 +28,8 @@ interface CreditsModalProps {
 
 interface UpdateAPI {
   electronAPI?: {
-    checkUpdate?: () => Promise<{ tag_name?: string } | null>;
-    getAppVersion?: () => Promise<string>;
+    checkUpdate?: () => Promise<Result<{ tag_name?: string } | null>>;
+    getAppVersion?: () => Promise<Result<string>>;
   };
 }
 
@@ -66,21 +67,30 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
   const closeRef = useRef<HTMLButtonElement>(null);
   const [newVersion, setNewVersion] = useState<string | null>(null);
   const [appVersion, setAppVersion] = useState<string | null>(null);
+  // ARCH-02 — Distinguishes "no update" from "could not ask". Before, both were null
+  // and the About card silently lost its version line whenever GitHub was unreachable.
+  const [updateFailed, setUpdateFailed] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
+    setUpdateFailed(false);
     // Both requests start together and settle independently: the version must still
     // reach the screen when the update check fails, and neither may be called twice.
     async function load(): Promise<void> {
       const api = (window as UpdateAPI).electronAPI;
       const [update, current] = await Promise.allSettled([api?.checkUpdate?.(), api?.getAppVersion?.()]);
       if (cancelled) return;
-      const version = current.status === 'fulfilled' ? String(current.value || '').replace(/^v/, '') : '';
+      const currentResult = current.status === 'fulfilled' ? current.value : undefined;
+      const version = currentResult?.ok ? String(currentResult.data || '').replace(/^v/, '') : '';
       if (version) setAppVersion(version);
-      if (update.status !== 'fulfilled') return;
-      const tag = (update.value?.tag_name || '').replace(/^v/, '');
-      if (tag && version && tag !== version) setNewVersion(update.value?.tag_name || null);
+      const updateResult = update.status === 'fulfilled' ? update.value : undefined;
+      if (!updateResult?.ok) {
+        setUpdateFailed(true);
+        return;
+      }
+      const tag = (updateResult.data?.tag_name || '').replace(/^v/, '');
+      if (tag && version && tag !== version) setNewVersion(updateResult.data?.tag_name || null);
     }
     load();
     return () => { cancelled = true; };
@@ -266,6 +276,11 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
                   <GithubLightIcon className="w-5 h-5" aria-hidden="true" />
                   {t('msg.update_available', { version: newVersion })}
                 </a>
+              ) : null}
+              {updateFailed ? (
+                <p role="status" className="w-full mt-3 text-xs text-gray-600 text-center">
+                  {t('msg.update_check_failed')}
+                </p>
               ) : null}
             </div>
           </section>

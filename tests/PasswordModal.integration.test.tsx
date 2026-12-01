@@ -29,6 +29,7 @@ vi.mock('../src/renderer/hooks/useModalKeyboard', async (importOriginal) => {
 vi.mock('../src/renderer/hooks/useFocusTrap', () => ({ useFocusTrap: () => {} }));
 
 import PasswordModal from '../src/renderer/components/PasswordModal';
+import type { Result } from '../src/shared/types';
 import { t } from '../src/i18n';
 
 const DRAWER_ID = '123e4567-e89b-12d3-a456-426614174000';
@@ -41,7 +42,7 @@ const DRAWER_ID = '123e4567-e89b-12d3-a456-426614174000';
 beforeEach(() => {
   capturedOptions.length = 0;
   window.electronAPI = {
-    getUnlockDelay: async (): Promise<number> => 0,
+    getUnlockDelay: async (): Promise<Result<number>> => ({ ok: true, data: 0 }),
   } as unknown as Window['electronAPI'];
   cleanup();
 });

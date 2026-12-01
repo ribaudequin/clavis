@@ -19,15 +19,15 @@ function buildStub(): Window['electronAPI'] {
     listDrawers: async (): Promise<Result<DrawerListItem[]>> => ({ ok: true, data: [] }),
     createDrawer: async (): Promise<Result<EncryptedDrawer>> => ({ ok: true, data: { id: 'x', title: '', iconData: '', createdAt: 0, updatedAt: 0, encryptedData: '', salt: '', iv: '', authTag: '', keyDerivation: { algorithm: 'argon2id', iterations: 3, memory: 65536, parallelism: 1 } } }),
     unlockDrawer: async () => ({ ok: true, data: null }),
-    getUnlockDelay: async (): Promise<number> => 0,
+    getUnlockDelay: async (): Promise<Result<number>> => ({ ok: true, data: 0 }),
     saveDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     deleteDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     exportDrawer: async (): Promise<Result<{ token: string; content: string }>> => ({ ok: true, data: { token: 'test-token', content: '' } }),
     importDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     openFile: async () => ({ ok: true, data: null }),
     restartApp: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
-    getAppVersion: async (): Promise<string> => '0.0.0',
-    checkUpdate: async (): Promise<{ tag_name?: string } | null> => null,
+    getAppVersion: async (): Promise<Result<string>> => ({ ok: true, data: '0.0.0' }),
+    checkUpdate: async (): Promise<Result<{ tag_name?: string } | null>> => ({ ok: true, data: null }),
     // HYG-24 — The export download's outcome. No test here exports anything, so the
     // listener is a no-op that hands back the unsubscribe the renderer calls on unmount.
     onExportDownloadDone: () => () => {},

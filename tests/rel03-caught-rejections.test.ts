@@ -48,15 +48,15 @@ function buildStub(): Window['electronAPI'] {
       ok: true,
       data: null,
     }),
-    getUnlockDelay: async (): Promise<number> => 0,
+    getUnlockDelay: async (): Promise<Result<number>> => ({ ok: true, data: 0 }),
     saveDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     deleteDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     exportDrawer: async (): Promise<Result<{ token: string; content: string }>> => ({ ok: true, data: { token: 'test-token', content: '' } }),
     importDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     openFile: async (): Promise<Result<{ token: string; fileName: string } | null>> => ({ ok: true, data: null }),
     restartApp: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
-    getAppVersion: async (): Promise<string> => '0.0.0-test',
-    checkUpdate: async (): Promise<{ tag_name?: string } | null> => null,
+    getAppVersion: async (): Promise<Result<string>> => ({ ok: true, data: '0.0.0-test' }),
+    checkUpdate: async (): Promise<Result<{ tag_name?: string } | null>> => ({ ok: true, data: null }),
     onExportDownloadDone: () => () => {},
   };
 }

@@ -70,6 +70,7 @@ import https from 'https';
 import { CHANNELS } from '../src/shared/channels';
 import type { Channel } from '../src/shared/channels';
 import { ErrorCode } from '../src/shared/types';
+import type { Result } from '../src/shared/types';
 import { CreateDrawerSchema } from '../src/main/validation';
 import { describePasswordPolicy } from '../src/shared/password-policy';
 import type { ElectronAPI, EncryptedDrawer } from '../src/shared/types';
@@ -174,7 +175,7 @@ interface HttpsStub {
 /** Records whether a handler promise settled at all, and with what. */
 type PendingSettlement =
   | { done: false }
-  | { done: true; value: { tag_name?: string } | null };
+  | { done: true; value: Result<{ tag_name?: string } | null> };
 
 // `EventEmitter` semantics without the class: listeners register inside the
 // production callback, so delivery happens on a later tick like the real stream.
@@ -723,7 +724,7 @@ describe('IPC handlers', () => {
     it('reports no wait for a drawer that has never failed', async () => {
       const delay = getHandler(CHANNELS.GET_UNLOCK_DELAY);
 
-      expect(await delay({}, NO_FAILURES_ID)).toBe(0);
+      expect(await delay({}, NO_FAILURES_ID)).toEqual({ ok: true, data: 0 });
       // A query never touches the store: asking how long the wait is cannot
       // count as an attempt.
       expect(store.unlockDrawer).not.toHaveBeenCalled();
@@ -737,7 +738,7 @@ describe('IPC handlers', () => {
       await armWithWrongPasswords(id, failures);
 
       const delay = getHandler(CHANNELS.GET_UNLOCK_DELAY);
-      expect(await delay({}, id)).toBe(expectedMs);
+      expect(await delay({}, id)).toEqual({ ok: true, data: expectedMs });
     });
 
     it('agrees with the delay the unlock path actually applies', async () => {
@@ -746,8 +747,9 @@ describe('IPC handlers', () => {
       const delay = getHandler(CHANNELS.GET_UNLOCK_DELAY);
       const unlock = getHandler(CHANNELS.UNLOCK_DRAWER);
 
-      const reported = await delay({}, AGREEMENT_ID);
-      expect(reported).toBe(5_000);
+      const reportedResult = await delay({}, AGREEMENT_ID);
+      expect(reportedResult).toEqual({ ok: true, data: 5_000 });
+      const reported = reportedResult.ok ? reportedResult.data : 0;
 
       // Only the calls logged from here on belong to the attempt under test.
       const loggedBefore = vi.mocked(logger.warn).mock.calls.length;
@@ -784,7 +786,7 @@ describe('IPC handlers', () => {
       const unlock = getHandler(CHANNELS.UNLOCK_DRAWER);
 
       // The channel reads the policy...
-      expect(await delay({}, OWNER_ID)).toBe(4242);
+      expect(await delay({}, OWNER_ID)).toEqual({ ok: true, data: 4242 });
       expect(injected).toHaveBeenCalledWith(OWNER_ID);
 
       // ...and so does the unlock path, which is the reader that decides.
@@ -812,7 +814,7 @@ describe('IPC handlers', () => {
     it('answers 0 for an invalid drawer id, without throwing and without touching the store', async () => {
       const delay = getHandler(CHANNELS.GET_UNLOCK_DELAY);
 
-      await expect(delay({}, 'not-a-uuid')).resolves.toBe(0);
+      await expect(delay({}, 'not-a-uuid')).resolves.toEqual({ ok: true, data: 0 });
       expect(store.unlockDrawer).not.toHaveBeenCalled();
     });
 
@@ -832,7 +834,7 @@ describe('IPC handlers', () => {
       }
 
       const delay = getHandler(CHANNELS.GET_UNLOCK_DELAY);
-      expect(await delay({}, NON_PASSWORD_ID)).toBe(0);
+      expect(await delay({}, NON_PASSWORD_ID)).toEqual({ ok: true, data: 0 });
     });
   });
 
@@ -1431,7 +1433,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.GET_APP_VERSION);
       const result = await handler({});
 
-      expect(result).toBe('0.4.9-beta');
+      expect(result).toEqual({ ok: true, data: '0.4.9-beta' });
       expect(app.getVersion).toHaveBeenCalledOnce();
     });
   });
@@ -1477,7 +1479,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toEqual({ tag_name: 'v9.9.9' });
+      expect(result).toEqual({ ok: true, data: { tag_name: 'v9.9.9' } });
       expect(httpsGetMock).toHaveBeenCalledWith(
         'https://api.github.com/repos/ribaudequin/clavis/releases/latest',
         { headers: { 'User-Agent': 'Clavis' } },
@@ -1491,8 +1493,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toEqual({ tag_name: undefined });
-      expect(result?.tag_name).toBeUndefined();
+      expect(result).toEqual({ ok: true, data: null });
     });
 
     it('returns null when the response stream errors after the headers', async () => {
@@ -1501,7 +1502,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toBeNull();
+      expect(result.ok).toBe(false);
     });
 
     it('returns null when the request errors', async () => {
@@ -1511,7 +1512,7 @@ describe('IPC handlers', () => {
       const settled = handler({});
       stub.failRequest(new Error('ENOTFOUND'));
 
-      expect(await settled).toBeNull();
+      expect((await settled).ok).toBe(false);
     });
 
     it('returns null on a non-2xx status without parsing the body', async () => {
@@ -1520,7 +1521,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toBeNull();
+      expect(result.ok).toBe(false);
     });
 
     it('returns null on a 5xx status', async () => {
@@ -1529,7 +1530,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toBeNull();
+      expect(result.ok).toBe(false);
     });
 
     it('returns null on malformed JSON', async () => {
@@ -1538,7 +1539,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toBeNull();
+      expect(result.ok).toBe(false);
     });
 
     it('returns null, not "42", when tag_name is not a string', async () => {
@@ -1547,7 +1548,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toBeNull();
+      expect(result.ok).toBe(false);
     });
 
     it('returns null when a payload without an object root arrives', async () => {
@@ -1556,7 +1557,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toBeNull();
+      expect(result.ok).toBe(false);
     });
 
     it('resolves null and destroys the request when the response never arrives', async () => {
@@ -1574,7 +1575,10 @@ describe('IPC handlers', () => {
         // this, so the test pins "it settles", not "it settles in 5s".
         await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
 
-        expect(settled).toEqual({ done: true, value: null });
+        expect(settled).toEqual({
+          done: true,
+          value: { ok: false, error: { code: ErrorCode.UPDATE_CHECK_FAILED, message: expect.any(String) } },
+        });
         expect(stub.destroy).toHaveBeenCalledOnce();
       } finally {
         vi.useRealTimers();
@@ -1593,7 +1597,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toEqual({ tag_name: 'v9.9.9' });
+      expect(result).toEqual({ ok: true, data: { tag_name: 'v9.9.9' } });
       expect(stub.urls).toEqual([
         'https://api.github.com/repos/ribaudequin/clavis/releases/latest',
         'https://api.github.com/repos/ribaudequin/clavis/releases/1',
@@ -1611,7 +1615,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toBeNull();
+      expect(result.ok).toBe(false);
       expect(stub.urls).toEqual(['https://api.github.com/repos/ribaudequin/clavis/releases/latest']);
     });
 
@@ -1626,7 +1630,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toBeNull();
+      expect(result.ok).toBe(false);
       expect(stub.urls).toHaveLength(6);
     });
 
@@ -1640,7 +1644,7 @@ describe('IPC handlers', () => {
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
-      expect(result).toBeNull();
+      expect(result.ok).toBe(false);
       expect(stub.responseDestroy).toHaveBeenCalled();
       // The connection itself is left to the response; destroying the request here would
       // be a second teardown of a socket the cap already closed.

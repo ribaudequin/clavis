@@ -8,7 +8,7 @@ import * as path from 'path';
 vi.mock('../src/renderer/hooks/useFocusTrap', () => ({ useFocusTrap: () => {} }));
 vi.mock('../src/renderer/hooks/useModalKeyboard', () => ({ useModalKeyboard: () => {} }));
 import CreditsModal from '../src/renderer/components/CreditsModal';
-import { DrawerListItem, ElectronAPI, EncryptedDrawer, Result } from '../src/shared/types';
+import { DrawerListItem, ElectronAPI, EncryptedDrawer, Result, ErrorCode } from '../src/shared/types';
 
 const UPDATE_LINK_SELECTOR = 'a[href*="releases/latest"]';
 const RELEASES_URL = 'https://github.com/ribaudequin/clavis/releases/latest';
@@ -94,15 +94,15 @@ function buildStub(): Window['electronAPI'] {
     listDrawers: async (): Promise<Result<DrawerListItem[]>> => ({ ok: true, data: [] }),
     createDrawer: async (): Promise<Result<EncryptedDrawer>> => ({ ok: true, data: { id: 'x', title: '', iconData: '', createdAt: 0, updatedAt: 0, encryptedData: '', salt: '', iv: '', authTag: '', keyDerivation: { algorithm: 'argon2id', iterations: 3, memory: 65536, parallelism: 1 } } }),
     unlockDrawer: async (): Promise<Result<{ title: string; content: string; iconData: string } | null>> => ({ ok: true, data: null }),
-    getUnlockDelay: async (): Promise<number> => 0,
+    getUnlockDelay: async (): Promise<Result<number>> => ({ ok: true, data: 0 }),
     saveDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     deleteDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     exportDrawer: async (): Promise<Result<{ token: string; content: string }>> => ({ ok: true, data: { token: 'test-token', content: '' } }),
     importDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     openFile: async (): Promise<Result<{ token: string; fileName: string } | null>> => ({ ok: true, data: null }),
     restartApp: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
-    getAppVersion: async (): Promise<string> => '0.0.0-test',
-    checkUpdate: async (): Promise<{ tag_name?: string } | null> => null,
+    getAppVersion: async (): Promise<Result<string>> => ({ ok: true, data: '0.0.0-test' }),
+    checkUpdate: async (): Promise<Result<{ tag_name?: string } | null>> => ({ ok: true, data: null }),
     // HYG-24 — The export download's outcome. No test here exports anything, so the
     // listener is a no-op that hands back the unsubscribe the renderer calls on unmount.
     onExportDownloadDone: () => () => {},
@@ -113,8 +113,10 @@ let checkUpdate: Mock<ElectronAPI['checkUpdate']>;
 let getAppVersion: Mock<ElectronAPI['getAppVersion']>;
 
 function installStub(tag: string | null, current: string): void {
-  checkUpdate = vi.fn(async (): Promise<{ tag_name?: string } | null> => (tag === null ? null : { tag_name: tag }));
-  getAppVersion = vi.fn(async (): Promise<string> => current);
+  checkUpdate = vi.fn(async (): Promise<Result<{ tag_name?: string } | null>> =>
+    tag === null ? { ok: true, data: null } : { ok: true, data: { tag_name: tag } }
+  );
+  getAppVersion = vi.fn(async (): Promise<Result<string>> => ({ ok: true, data: current }));
   window.electronAPI = { ...buildStub(), checkUpdate, getAppVersion };
 }
 
@@ -230,10 +232,10 @@ describe('CreditsModal', () => {
 
   it('swallows a rejected update check without crashing or leaking an unhandled rejection', async () => {
     installCustomStub(
-      async (): Promise<{ tag_name?: string } | null> => {
+      async (): Promise<Result<{ tag_name?: string } | null>> => {
         throw new Error('update endpoint unreachable');
       },
-      async (): Promise<string> => '0.4.3-beta'
+      async (): Promise<Result<string>> => ({ ok: true, data: '0.4.3-beta' })
     );
 
     const unhandled: unknown[] = [];
@@ -286,13 +288,13 @@ describe('CreditsModal', () => {
   });
 
   it('discards a stale update that resolves after a later check replaced it', async () => {
-    const resolvers: ((value: { tag_name?: string } | null) => void)[] = [];
+    const resolvers: ((value: Result<{ tag_name?: string } | null>) => void)[] = [];
     installCustomStub(
-      (): Promise<{ tag_name?: string } | null> =>
-        new Promise<{ tag_name?: string } | null>((resolve) => {
+      (): Promise<Result<{ tag_name?: string } | null>> =>
+        new Promise<Result<{ tag_name?: string } | null>>((resolve) => {
           resolvers.push(resolve);
         }),
-      async (): Promise<string> => '0.4.3-beta'
+      async (): Promise<Result<string>> => ({ ok: true, data: '0.4.3-beta' })
     );
 
     const { rerender } = render(<CreditsModal isOpen onClose={() => {}} />);
@@ -304,13 +306,31 @@ describe('CreditsModal', () => {
     await settle();
 
     await act(async () => {
-      resolvers[0]({ tag_name: 'v0.4.4-beta' });
+      resolvers[0]({ ok: true, data: { tag_name: 'v0.4.4-beta' } });
       await Promise.resolve();
     });
 
     expect(checkUpdate).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(queryUpdateLink()).toBeNull();
+  });
+
+  // ARCH-02 — The failure is a value, not an absence: the card says it could not
+  // check, instead of silently dropping the version line the way it did when both
+  // outcomes arrived as null.
+  it('says the check failed when GitHub cannot be reached', async () => {
+    installCustomStub(
+      async () => ({ ok: false, error: { code: ErrorCode.UPDATE_CHECK_FAILED, message: 'offline' } }),
+      async () => ({ ok: true, data: '0.4.3-beta' })
+    );
+
+    render(<CreditsModal isOpen onClose={() => {}} />);
+    await settle();
+
+    expect(screen.getByText(/could not check for a new version/i)).toBeTruthy();
+    expect(queryUpdateLink()).toBeNull();
+    // The version still reaches the screen: the two requests settle independently.
+    expect(querySpan(/0\.4\.3-beta/)).toBeTruthy();
   });
 
   it('renders the dialog with its title and close buttons', async () => {
@@ -396,8 +416,8 @@ describe('CreditsModal — required About content', () => {
 
   it('omits the version, but keeps the name, when the version cannot be read', async () => {
     installCustomStub(
-      async (): Promise<{ tag_name?: string } | null> => null,
-      async (): Promise<string> => {
+      async (): Promise<Result<{ tag_name?: string } | null>> => ({ ok: true, data: null }),
+      async (): Promise<Result<string>> => {
         throw new Error('version unavailable');
       }
     );

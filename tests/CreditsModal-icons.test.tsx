@@ -18,8 +18,8 @@ import CreditsModal from '../src/renderer/components/CreditsModal';
 function installStub(): void {
   window.electronAPI = {
     ...window.electronAPI,
-    checkUpdate: async () => null,
-    getAppVersion: async () => '0.0.0-test',
+    checkUpdate: async () => ({ ok: true, data: null }),
+    getAppVersion: async () => ({ ok: true, data: '0.0.0-test' }),
   } as Window['electronAPI'];
 }
 

@@ -7,12 +7,13 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import PasswordModal from '../src/renderer/components/PasswordModal';
+import type { Result } from '../src/shared/types';
 
 const DRAWER_ID = '123e4567-e89b-12d3-a456-426614174000';
 
 beforeEach(() => {
   window.electronAPI = {
-    getUnlockDelay: async (): Promise<number> => 0,
+    getUnlockDelay: async (): Promise<Result<number>> => ({ ok: true, data: 0 }),
   } as unknown as Window['electronAPI'];
 });
 
