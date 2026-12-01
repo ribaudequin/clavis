@@ -184,6 +184,12 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
 - [ ] `QA-05` vacuous smoke tests inflate the count; `QA-06` `npm run typecheck` excludes `src/renderer`.
 - [ ] `REL-05` e2e has no trace/screenshot on failure; `REL-06` Windows signing is theatre; `REL-07` `rm -rf`
       in `clean` runs on the Windows matrix.
+      - **REL-05, concrete flake (2026-12-01):** the docs run `46706287930` failed in `e2e (en)` at *Package
+        application* with `Response code 618 (jwt:expired)` — `electron-winstaller`'s `select-7z-arch.js`
+        downloads 7-Zip from GitHub with a time-limited JWT, and an expired token fails the job with no retry
+        and no diagnostic artifact. The next run (`46706662076`) passed, and `e2e (pt)` in the failing run
+        passed too, so the failure is external and transient. The fix is a retry around the packaging step (and
+        the trace/screenshot this item already asks for), not a code change.
 - [ ] `UX-08` row actions lack per-item names + delete dialog does not name the drawer; `UX-09` toast emoji
       announced; `UX-10` no `prefers-reduced-motion`; `UX-11` "1 caracteres" and `String(pct)`; `UX-12`
       invalid `overscroll-behave-contain`; `UX-13` capacity bar has no `progressbar` semantics; `UX-14` dead
@@ -1280,6 +1286,7 @@ placeholders and is now 4 real cases driving the real components. **Extended:** 
 `~40 MB` worst case in `importDrawerRaw` was **documented** rather than reduced.
 
 ## Progress
+- **2026-12-01 — REL-05 flake registado (não corrigido).** O run de docs `46706287930` falhou no `e2e (en)` com `Response code 618 (jwt:expired)` no passo *Package application* (`electron-winstaller` a descarregar o 7-Zip com JWT expirado); o run seguinte passou e o `e2e (pt)` do mesmo run também. Fica na checklist REL-05 com a evidência: retry no packaging + trace/screenshot, sem mudança de código.
 - **2026-12-01 — `v1.3.5` published (tag run `46703538459`, 9/9 green, 7 assets, `/releases/latest` = `v1.3.5`).** ARCH-01 (`364ab33`) + ARCH-02 (`4531df5`) shipped; the first tag run failed in `quality` on a **new critical advisory** (`cross-spawn` 7.0.6, GHSA-ghv9-86vm-4v8m, transitive via Forge 6.4.2) → `npm audit fix` to 7.1.2 (`fc579e1`), tag re-cut (safe: no Release object existed). Gates: lint 0 · both typechecks 0 · **603/603** · `npm audit --omit=dev` 0 · local `clavis-1.3.5-x64.AppImage` · e2e **19/19** against it. **Owner confirmed visually in airplane mode** that the update-check failure notice appears. **Open:** 2 Medium (REL-05/06/07) + 20 Low.
 - **2026-12-01 — ARCH-01 + ARCH-02 closed; AppImage rebuilt and 19/19 e2e green on it.** `364ab33` extracted
   `handleValidated()` (six channels, 820 → 751 lines) and deleted `getLocale()` plus the three dead bilingual
