@@ -1280,6 +1280,7 @@ placeholders and is now 4 real cases driving the real components. **Extended:** 
 `~40 MB` worst case in `importDrawerRaw` was **documented** rather than reduced.
 
 ## Progress
+- **2026-12-01 — `v1.3.5` published (tag run `46703538459`, 9/9 green, 7 assets, `/releases/latest` = `v1.3.5`).** ARCH-01 (`364ab33`) + ARCH-02 (`4531df5`) shipped; the first tag run failed in `quality` on a **new critical advisory** (`cross-spawn` 7.0.6, GHSA-ghv9-86vm-4v8m, transitive via Forge 6.4.2) → `npm audit fix` to 7.1.2 (`fc579e1`), tag re-cut (safe: no Release object existed). Gates: lint 0 · both typechecks 0 · **603/603** · `npm audit --omit=dev` 0 · local `clavis-1.3.5-x64.AppImage` · e2e **19/19** against it. **Owner confirmed visually in airplane mode** that the update-check failure notice appears. **Open:** 2 Medium (REL-05/06/07) + 20 Low.
 - **2026-12-01 — ARCH-01 + ARCH-02 closed; AppImage rebuilt and 19/19 e2e green on it.** `364ab33` extracted
   `handleValidated()` (six channels, 820 → 751 lines) and deleted `getLocale()` plus the three dead bilingual
   strings; `4531df5` put `Result<T>` on `getUnlockDelay`/`getAppVersion`/`checkUpdate`, added
