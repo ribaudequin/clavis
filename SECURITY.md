@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-The current release (**`1.3.4`**) is the supported version. Older releases are **best-effort** — fixes are not backported.
+The current release (**`1.3.5`**) is the supported version. Older releases are **best-effort** — fixes are not backported.
 
 The one guarantee that does hold across versions: **drawer files created in the v0.3–v0.4 range remain unlockable**, because decryption uses the KDF parameters stored inside each file rather than the parameters compiled into the running binary. A drawer written with the legacy 2^16 KiB Argon2id memory cost still opens in a current build. Since SEC-01 the same is true of the recorded backend: a scrypt drawer opens on an argon2 build, and an argon2id drawer on a build without the native module fails as `KDF_UNAVAILABLE` rather than being decrypted with the wrong KDF.
 

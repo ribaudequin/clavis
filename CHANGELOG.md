@@ -1,5 +1,19 @@
 # Changelog — Clavis
 
+## v1.3.5 (2026-12-01)
+
+### Changed (ARCH-01, ARCH-02)
+
+- **One owner for the IPC Zod → `Result` mapping.** Six channels repeated the same try / `ZodError` / generic-error scaffolding; it now lives in `handleValidated()`, with an optional mapper for the two channels that must answer a specific code (create-drawer's password policy, save-drawer's code-point cap) and an optional context so the debug log keeps `id`/`titleLength`. `src/main/ipc-handlers.ts` 820 → 751 lines. No behaviour change.
+- **A failed update check is a value, not an absence.** `checkUpdate` now answers `Result<{ tag_name? } | null>`: `ok: false` with the new `UPDATE_CHECK_FAILED` code for a timeout, a refused or non-https redirect, a non-2xx status or an unparseable payload; `ok: true, data: null` means the check succeeded and no newer release exists. `getUnlockDelay` and `getAppVersion` carry the same envelope, and the renderer treats a non-ok delay as "no wait", never as a refusal.
+- **`CreditsModal` says when it could not check.** A `role="status"` notice replaces the silent omission of the version line; new `msg.update_check_failed` and `error.update_check_failed` keys in both locales (`ERROR_MESSAGE_KEYS` is `Record<ErrorCode, string>`, so a missing translation is a build error).
+- **Dead bilingual strings removed.** `getLocale()` existed only to build three main-process messages that never reached the user — the renderer translates by `ErrorCode` via `tError()`.
+
+### Quality
+
+- 603/603 vitest, lint 0, typecheck 0, typecheck:test 0, `npm run build` OK.
+- Local `clavis-1.3.5-x64.AppImage` built with `scripts/build-appimage-local.mjs`; e2e **19/19** against it (`xvfb-run -a npm run test:e2e`).
+
 ## v1.3.4 (2026-11-30)
 
 ### Fixed (DOC-04, residual — the `.exe` line now matches the downloaded filename)

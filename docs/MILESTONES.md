@@ -3,7 +3,7 @@
 Status of the plan's milestones, checked against the code rather than against the plan. Every row states
 what was measured and when; a row that cannot be verified is marked `❌` and says what is missing.
 
-Last release: **`v1.3.4`** (2026-11-30, tag run `46458935501` — 9/9 jobs green, 7 assets, `prerelease: false`).
+Last release: **`v1.3.5`** (2026-12-01, tag `v1.3.5`).
 Next milestone: **post-1.0** — the Medium/Low findings in `audits/audit_2026-10-30.md`.
 
 ---
@@ -86,17 +86,23 @@ end of this file.
 |---|---|
 | Tag and release | ✅ `v1.0.0` at `c4404d2`; tag run `41105274767` **9/9 green**; 6 assets, `prerelease: false`, `/releases/latest` = `v1.0.0` |
 | Audit High findings | ✅ `QA-01`, `DATA-01`, `SEC-01`, `UX-01` closed (see `audits/verification_2026-10-30-blockers.md`) |
-| Gates | ✅ lint 0 (`--max-warnings 0`) · both typechecks 0 · **602/602** vitest in 63 files · e2e **19/19** on Linux, Windows and macOS |
+| Gates | ✅ lint 0 (`--max-warnings 0`) · both typechecks 0 · **603/603** vitest in 63 files · e2e **19/19** on Linux, Windows and macOS |
 | P2.20 / P3.31b / guard / artifacts / Flatpak | ✅ all closed before the tag |
 | CI guard | ✅ `scripts/check-tag-version.sh` + `npm run check:tag` in `quality`; artifact names and SHA-256 verified before publishing |
 | macOS `.dmg` | ✅ renamed `clavis-<version>.dmg`; the first tag run failed on the old unversioned name (run `41101945946`) |
 
-**What comes after 1.0:** the 4 Medium and 20 Low findings in `audits/audit_2026-10-30.md` §5-6, tracked as
-checkboxes in `TODO.md`. The first ones worth taking: the import TOCTOU/token cap (`SEC-04`), the save-path
-schema parse (`DATA-02`), store errors rendering an empty vault (`DATA-03`), the crash hooks and backup policy
-(`DATA-04`), coverage thresholds in CI (`QA-03`) and the release-workflow trust boundary (`REL-04`).
+**What comes after 1.0:** the 2 Medium and 20 Low findings in `audits/audit_2026-10-30.md` §5-6, tracked as
+checkboxes in `TODO.md`. The first ones worth taking: the e2e failure artifacts (`REL-05`), the Windows
+signing decision (`REL-06`) and the `clean` target's `rm -rf` on the Windows matrix (`REL-07`).
 
 ---
+
+## v1.3.5 — shipped 2026-12-01
+
+| Item | Status |
+|---|---|
+| Tag and release | ✅ `v1.3.5`; **ARCH-01** (`handleValidated()`, 820 → 751 lines) and **ARCH-02** (`Result<T>` on `checkUpdate`/`getUnlockDelay`/`getAppVersion`, new `UPDATE_CHECK_FAILED`) closed |
+| Gates | ✅ lint 0 · both typechecks 0 · **603/603** vitest in 63 files · local `clavis-1.3.5-x64.AppImage` · e2e **19/19** against that AppImage |
 
 ## v1.3.4 — shipped 2026-11-30
 
