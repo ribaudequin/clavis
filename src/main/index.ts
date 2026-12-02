@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, dialog, shell, Menu } from 'electron';
 
 import * as path from 'path';
-import { ensureDataDir } from './store.js';
+import { ensureDataDir, setDataDir, setUserDataOverridden } from './store.js';
 import { registerIpcHandlers, clearImportTimers } from './ipc-handlers.js';
 import { observeDownloads } from './downloads.js';
 import { logger, initializeLogger } from './logger.js';
@@ -32,6 +32,15 @@ if (app.commandLine.hasSwitch('user-data-dir')) {
   }
 }
 
+// ARCH-03 — The store and the logger no longer reach into Electron from inside their
+// own functions. index.ts owns Electron, so it injects the two values they need at
+// module scope, before anything can use the store or the logger: the data directory
+// (userData) and whether the profile was overridden (--user-data-dir), which gates the
+// legacy-data migration. Both must be set before initializeLogger(), whose file
+// transport the first log line depends on.
+setDataDir(app.getPath('userData'));
+setUserDataOverridden(app.commandLine.hasSwitch('user-data-dir'));
+
 // SEC-09 — The logger is initialized here instead of inside the ready handler
 // because the "another instance is already running" line is written before the
 // app is ready, and electron-log writes to its own default location until
@@ -39,7 +48,7 @@ if (app.commandLine.hasSwitch('user-data-dir')) {
 // `app.getPath('logs')` carries no "must be called after ready" restriction in
 // the Electron API, and it was measured to return the same path before and
 // after ready on Electron 44 — so resolving it this early is safe.
-initializeLogger();
+initializeLogger(path.join(app.getPath('logs'), 'Clavis'));
 
 // Reported here and not inside the catch above: `logger.warn` is only safe
 // once `initializeLogger()` has pointed the file transport at the log file.

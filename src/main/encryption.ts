@@ -31,14 +31,22 @@ export const MAX_PARALLELISM = 8;
 type Argon2Module = typeof import('argon2');
 let argon2: Argon2Module | null = null;
 let argon2LoadError: Error | null = null;
-try {
-  argon2 = require('argon2');
-} catch (e) {
-  argon2LoadError = e instanceof Error ? e : new Error(String(e));
-  logger.warn('argon2 native module not available, falling back to scrypt', {
-    error: argon2LoadError.message,
-  });
+
+// ARCH-03 — The require lives in one named function, called once at module scope, so the
+// optional native dependency is isolated and the failure path (log + scrypt fallback) is
+// explicit rather than a bare try/catch at the top of the file.
+function tryImportArgon2(): void {
+  try {
+    argon2 = require('argon2');
+  } catch (e) {
+    argon2LoadError = e instanceof Error ? e : new Error(String(e));
+    logger.warn('argon2 native module not available, falling back to scrypt', {
+      error: argon2LoadError.message,
+    });
+  }
 }
+
+tryImportArgon2();
 
 const scryptAsync = promisify(crypto.scrypt) as (
   password: string | Buffer,

@@ -100,8 +100,14 @@ vi.mock('../src/main/logger.js', () => ({
 }));
 
 // The store and the IPC handlers are not part of this decision; stubbing them
-// keeps the startup path from touching the disk.
-vi.mock('../src/main/store.js', () => ({ ensureDataDir: vi.fn() }));
+// keeps the startup path from touching the disk. ARCH-03 moved the data-dir and
+// user-data-override wiring into index.ts, so the store mock must expose those two
+// setters (they are called at module scope before the logger starts).
+vi.mock('../src/main/store.js', () => ({
+  ensureDataDir: vi.fn(),
+  setDataDir: vi.fn(),
+  setUserDataOverridden: vi.fn(),
+}));
 vi.mock('../src/main/ipc-handlers.js', () => ({
   registerIpcHandlers: vi.fn(),
   clearImportTimers: vi.fn(),

@@ -180,7 +180,8 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
       - **CLOSED 2026-11-30 (`45a381b` → tag `v1.3.4`):** the verify step now prints `hash  basename` with `${BASENAME// /.}`; the published file verifies **6/6 `SUCESSO`** with a verbatim `sha256sum -c SHA256SUMS` from a plain download folder (measured on the real v1.3.4 assets).
       - **Residual, deliberate:** the `.exe` asset name is now a dot-name, so it no longer matches the maker's filename in any local build log — that is GitHub's normalisation, not a defect.
 
-- [ ] `ARCH-03` `require()` inside functions + `as string`; `ARCH-04` duplicated types and dead `DrawerMetadata`.
+- [x] `ARCH-03` `require()` inside functions + `as string`; `ARCH-04` duplicated types and dead `DrawerMetadata`.
+      **DONE 2026-12-02:** ARCH-03 — `initializeLogger(logDir)` takes the path from `index.ts`; `resolveDataDir()` throws if `setDataDir()` was not called (no `require`, no cast); `userDataWasOverridden()` reads a flag set by `setUserDataOverridden()`; `tryImportArgon2()` isolates the optional native require. ARCH-04 — new `src/shared/schemas.ts` holds `EncryptedDrawerSchema` + `isBoundedIconData` and derives `EncryptedDrawer` via `z.infer`; `DrawerMetadata` deleted; `EncryptedDrawerMetadata` alias removed; `shared/types.ts` re-exports the derived type (type-only, no Zod in renderer bundle). Gates: lint 0 · both typechecks 0 · 603/603.
 - [ ] `QA-05` vacuous smoke tests inflate the count; `QA-06` `npm run typecheck` excludes `src/renderer`.
 - [ ] `REL-05` e2e has no trace/screenshot on failure; `REL-06` Windows signing is theatre; `REL-07` `rm -rf`
       in `clean` runs on the Windows matrix.

@@ -6,7 +6,7 @@ import crypto from 'crypto';
 import { encrypt, decrypt, MAX_DECRYPTED_SIZE, DEFAULT_MEMORY_COST, MIN_MEMORY_COST, MAX_MEMORY_COST, MIN_TIME_COST, MAX_TIME_COST, MIN_PARALLELISM, MAX_PARALLELISM, DEFAULT_TIME_COST, DEFAULT_PARALLELISM, deriveKey, ContentTooLargeError, CiphertextTooLargeError, KdfBackendUnavailableError, type KDFParams } from './encryption.js';
 import { logger } from './logger.js';
 import { EncryptedDrawer, DrawerListItem } from '../shared/types.js';
-import { EncryptedDrawerSchema, type EncryptedDrawerMetadata } from './validation.js';
+import { EncryptedDrawerSchema } from '../shared/schemas.js';
 import { isPasswordCompliant, describePasswordPolicy } from '../shared/password-policy.js';
 
 // DATA-03 — Discriminated store results so callers can distinguish "empty" from "unreadable".
@@ -177,11 +177,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 let DATA_DIR: string | null = null;
 
+// ARCH-03 — No require('electron') here: the data directory is injected at startup by
+// index.ts via setDataDir(). A store used before that is a wiring bug, so it fails
+// loudly instead of reaching into Electron from inside a function (which tsc and
+// bundlers cannot see). After the null check TypeScript narrows DATA_DIR to string, so
+// no cast is needed.
 function resolveDataDir(): string {
   if (DATA_DIR) return DATA_DIR;
-  const { app } = require('electron');
-  DATA_DIR = app.getPath('userData');
-  return DATA_DIR as string;
+  throw new Error('setDataDir() must be called before using the store');
 }
 
 export function setDataDir(dir: string): void {
@@ -291,13 +294,17 @@ export async function migrateDrawersFrom(oldDrawersPath: string, newDrawersPath:
 // legacy drawers: measured on this box, a "clean" test profile came up holding 10 of
 // them. An overridden userData means the run is not operating on the real profile, so
 // the migration must not run at all.
+//
+// ARCH-03 — The switch is read once at startup by index.ts (which owns Electron) and
+// recorded here, instead of require('electron') inside this function.
+let userDataOverridden = false;
+
+export function setUserDataOverridden(overridden: boolean): void {
+  userDataOverridden = overridden;
+}
+
 function userDataWasOverridden(): boolean {
-  try {
-    const { app } = require('electron');
-    return app.commandLine.hasSwitch('user-data-dir');
-  } catch {
-    return false;
-  }
+  return userDataOverridden;
 }
 
 async function migrateOldData(): Promise<void> {
@@ -587,7 +594,7 @@ export async function unlockDrawer(
     return { ok: false, reason: 'read_failed' };
   }
 
-  let drawer: EncryptedDrawerMetadata;
+  let drawer: EncryptedDrawer;
   try {
     const parsed = EncryptedDrawerSchema.safeParse(JSON.parse(content));
     if (!parsed.success) {
@@ -712,7 +719,7 @@ export async function saveDrawer(
     // distinguish: malformed JSON -> 'parse_failed', valid JSON but bad metadata ->
     // 'corrupt_metadata'. Both are non-guess failures and must not increment the
     // unlock rate limiter.
-    let drawer: EncryptedDrawerMetadata;
+    let drawer: EncryptedDrawer;
     try {
       const parsed = EncryptedDrawerSchema.safeParse(JSON.parse(fileContent));
       if (!parsed.success) {

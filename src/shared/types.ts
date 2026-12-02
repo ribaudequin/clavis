@@ -41,31 +41,13 @@ export interface AppError {
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: AppError };
 
-export interface DrawerMetadata {
-  id: string;
-  title: string;
-  iconData: string;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface EncryptedDrawer {
-  id: string;
-  title: string;
-  iconData: string;
-  createdAt: number;
-  updatedAt: number;
-  encryptedData: string;
-  salt: string;
-  iv: string;
-  authTag: string;
-  keyDerivation: {
-    algorithm: string;
-    iterations: number;
-    memory: number;
-    parallelism: number;
-  };
-}
+// ARCH-04 — The drawer shape is defined once, by the Zod schema in shared/schemas.ts,
+// and the TypeScript type is derived from it. Imported here (type-only, so the renderer
+// bundle does not pull in Zod) for the ElectronAPI signatures below and re-exported for
+// callers that import their types from shared/types. DrawerMetadata used to live here as
+// a hand-written duplicate; it was never imported and is gone.
+import type { EncryptedDrawer } from './schemas.js';
+export type { EncryptedDrawer };
 
 export interface DrawerListItem {
   id: string;
