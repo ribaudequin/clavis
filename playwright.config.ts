@@ -28,7 +28,23 @@ export default defineConfig({
   // round trip does five or six of them, so a 2-vCPU CI runner is routinely several times
   // slower. This is the setting that stops the first red run from being a runner, not a bug.
   timeout: 120_000,
-  reporter: 'list',
+  // REL-05: a red run must leave an artifact behind, not just a line in the log. The
+  // `use` block turns on failure diagnostics for every spec — `retain-on-failure` keeps
+  // the trace for failed tests (and discards it for green ones, so a passing run stays
+  // cheap), and `only-on-failure` captures a screenshot only when the test did not pass.
+  // The CI workflow uploads `test-results/` (traces + screenshots) and `playwright-report/`
+  // (the HTML report) whenever the job fails.
+  use: {
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
+  // `list` for a readable local/CI log, plus the `html` report so a failure produces a
+  // browsable artifact. `open: 'never'` stops the reporter from trying to launch a browser
+  // on a headless runner (and locally, where nobody wants a tab popping open mid-suite).
+  reporter: [
+    ['list'],
+    ['html', { open: 'never' }],
+  ],
   // Electron specs launch the packaged app; there is no web server to start and no
   // baseURL to navigate to — the window comes from app.firstWindow().
 });

@@ -117,8 +117,30 @@ jobs:
       - name: Build application
         run: npm run build
 
+      # REL-05: `electron-forge package` can fail with `Response code 618 (jwt:expired)`
+      # when electron-winstaller's `select-7z-arch.js` downloads 7-Zip from GitHub with a
+      # time-limited JWT — a transient network/token failure, not a real defect (the very
+      # next run passed). Retry the whole packaging step up to three times, 10s apart, so a
+      # flake does not turn the gate red. The loop fails the step for real if every attempt
+      # fails (the naive `cmd && break` form would exit 0 on the last failure and mask it).
       - name: Package application
-        run: npm run package
+        shell: bash
+        run: |
+          n=0
+          max=3
+          until [ "$n" -ge "$max" ]; do
+            if npm run package; then
+              echo "Packaging succeeded on attempt $((n + 1))"
+              exit 0
+            fi
+            n=$((n + 1))
+            if [ "$n" -ge "$max" ]; then
+              echo "::error::Packaging failed after $max attempts"
+              exit 1
+            fi
+            echo "::warning::Packaging attempt $n failed, retrying in 10s..."
+            sleep 10
+          done
 
       # Electron needs a display. No Playwright browser download: _electron drives the
       # application's own Chromium, not one of Playwright's.
@@ -127,6 +149,22 @@ jobs:
         env:
           CLAVIS_E2E_TARGET: out/clavis-linux-x64/clavis
           LANGUAGE: ${{ matrix.language }}
+
+      # REL-05: on a red run, publish the Playwright diagnostics so the failure can be
+      # inspected without a re-run — the HTML report (`playwright-report/`) and the per-test
+      # traces + screenshots (`test-results/`). `if-no-files-found: ignore` keeps this step
+      # green when the failure happened before the tests ran (e.g. packaging), so the upload
+      # itself never becomes the reason the job is red. One artifact per locale matrix leg.
+      - name: Upload test artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-report-${{ matrix.language }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The Windows and macOS legs. Tags only (owner decision, 2026-10-21), plus the manual
   # trigger above.
@@ -245,7 +283,29 @@ jobs:
       # .dmg, the Squirrel installer) is a packaging problem, not a behaviour problem,
       # and stays in the `build` job.
       - name: Package application
-        run: npm run package
+        # REL-05: same retry as the Linux `e2e` job. `electron-forge package` can fail with
+        # `Response code 618 (jwt:expired)` when electron-winstaller fetches 7-Zip from
+        # GitHub with a time-limited JWT. This job runs on Windows and macOS, whose default
+        # shell is pwsh, so `shell: bash` (Git Bash, present on all three runners) keeps the
+        # loop portable. The loop exits non-zero if every attempt fails — it does not mask a
+        # genuine packaging error behind a trailing `sleep`.
+        shell: bash
+        run: |
+          n=0
+          max=3
+          until [ "$n" -ge "$max" ]; do
+            if npm run package; then
+              echo "Packaging succeeded on attempt $((n + 1))"
+              exit 0
+            fi
+            n=$((n + 1))
+            if [ "$n" -ge "$max" ]; then
+              echo "::error::Packaging failed after $max attempts"
+              exit 1
+            fi
+            echo "::warning::Packaging attempt $n failed, retrying in 10s..."
+            sleep 10
+          done
 
       # English only, and that is a decision, not an oversight.
       #
@@ -289,6 +349,21 @@ jobs:
       # Chromium, so there is no Playwright browser to download either.
       - name: End-to-end tests
         run: npm run test:e2e
+
+      # REL-05: publish the Playwright diagnostics on a red run (HTML report + per-test
+      # traces/screenshots). Artifact name carries `matrix.os` so the Windows and macOS legs
+      # do not collide; `if-no-files-found: ignore` keeps the upload from failing when the
+      # job went red before the tests ran.
+      - name: Upload test artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-report-${{ matrix.os }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   build:
     # The release gate: `quality` (lint, both typechecks, the unit suite) and `e2e` (the
