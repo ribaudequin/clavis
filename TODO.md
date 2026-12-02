@@ -184,7 +184,7 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
       **DONE 2026-12-02:** ARCH-03 — `initializeLogger(logDir)` takes the path from `index.ts`; `resolveDataDir()` throws if `setDataDir()` was not called (no `require`, no cast); `userDataWasOverridden()` reads a flag set by `setUserDataOverridden()`; `tryImportArgon2()` isolates the optional native require. ARCH-04 — new `src/shared/schemas.ts` holds `EncryptedDrawerSchema` + `isBoundedIconData` and derives `EncryptedDrawer` via `z.infer`; `DrawerMetadata` deleted; `EncryptedDrawerMetadata` alias removed; `shared/types.ts` re-exports the derived type (type-only, no Zod in renderer bundle). Gates: lint 0 · both typechecks 0 · 603/603.
 - [x] `QA-05` vacuous smoke tests inflate the count; `QA-06` `npm run typecheck` excludes `src/renderer`.
       **DONE 2026-12-02:** QA-05 — deleted `CreditsModal-smoke.test.ts` and `SkeletonLoader-smoke.test.ts` (shape-only, behavioural tests exist); kept `ToastProvider-smoke.test.tsx` (only test covering that module). QA-06 — renamed `typecheck:test` → `typecheck:all` in `package.json`; CI `quality` job now runs `typecheck:all` first (covers renderer + main + shared + tests), then `typecheck` (build config); updated BUILD_MANUAL.md, CONTRIBUTING.md, docs/clavis-ci-cd-setup.md, PR template. Gates: lint 0 · typecheck 0 · typecheck:all 0 · **601/601** (61 files, −2 vacuous tests).
-- [ ] `REL-05` e2e has no trace/screenshot on failure; `REL-06` Windows signing is theatre; `REL-07` `rm -rf`
+- [x] `REL-05` e2e has no trace/screenshot on failure; `REL-06` Windows signing is theatre; `REL-07` `rm -rf`
       in `clean` runs on the Windows matrix.
       - **REL-05, concrete flake (2026-12-01):** the docs run `46706287930` failed in `e2e (en)` at *Package
         application* with `Response code 618 (jwt:expired)` — `electron-winstaller`'s `select-7z-arch.js`
@@ -192,6 +192,7 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
         and no diagnostic artifact. The next run (`46706662076`) passed, and `e2e (pt)` in the failing run
         passed too, so the failure is external and transient. The fix is a retry around the packaging step (and
         the trace/screenshot this item already asks for), not a code change.
+      - **DONE 2026-12-02:** `playwright.config.ts` — `trace: 'retain-on-failure'`, `screenshot: 'only-on-failure'`, html reporter (`open: 'never'`); `release.yml` — retry loop (3×, 10s) around `npm run package` in both `e2e` and `e2e-cross` jobs (exits 1 after last attempt, does not mask real failures); `Upload test artifacts` step (`if: failure()`) publishes `playwright-report/` + `test-results/` per matrix leg. Gates: lint 0 · typecheck 0 · typecheck:all 0 · 601/601.
 - [ ] `UX-08` row actions lack per-item names + delete dialog does not name the drawer; `UX-09` toast emoji
       announced; `UX-10` no `prefers-reduced-motion`; `UX-11` "1 caracteres" and `String(pct)`; `UX-12`
       invalid `overscroll-behave-contain`; `UX-13` capacity bar has no `progressbar` semantics; `UX-14` dead

@@ -1,5 +1,20 @@
 # Changelog — Clavis
 
+## v1.3.6 (2026-12-02)
+
+### Changed (REL-05, ARCH-03, ARCH-04, QA-05, QA-06)
+
+- **e2e failures now leave a diagnostic artifact (REL-05).** `playwright.config.ts` sets `trace: 'retain-on-failure'` and `screenshot: 'only-on-failure'`, and adds an HTML reporter (`open: 'never'`) alongside `list`. The `e2e` and `e2e-cross` CI jobs retry `npm run package` up to 3× (10 s apart) to absorb the transient `Response code 618 (jwt:expired)` from `electron-winstaller`'s 7-Zip download (the 2026-12-01 flake); the loop exits non-zero after the last attempt so a genuine packaging error is not masked. A `Upload test artifacts` step (`if: failure()`) publishes `playwright-report/` + `test-results/` per matrix leg.
+- **`require()` inside functions eliminated (ARCH-03).** `initializeLogger(logDir)` takes the path from `index.ts`; `resolveDataDir()` throws if `setDataDir()` was not called (no `require('electron')`, no `as string` cast); `userDataWasOverridden()` reads a flag set by `setUserDataOverridden()`; `tryImportArgon2()` isolates the optional native `require('argon2')`. `index.ts` injects `setDataDir` and `setUserDataOverridden` at module scope.
+- **Drawer types derived from schema (ARCH-04).** New `src/shared/schemas.ts` is the single source of truth: `EncryptedDrawerSchema` (identical Zod chains, refinements, and error messages) and `EncryptedDrawer` derived via `z.infer`. The dead `DrawerMetadata` interface is deleted; the hand-written `EncryptedDrawer` interface is replaced by a type-only re-export (no Zod in the renderer bundle); `EncryptedDrawerMetadata` alias removed.
+- **Vacuous smoke tests removed (QA-05).** Deleted `CreditsModal-smoke.test.ts` and `SkeletonLoader-smoke.test.ts` (shape-only; behavioural tests exist). Kept `ToastProvider-smoke.test.tsx` (only test covering that module).
+- **`typecheck:test` renamed to `typecheck:all` (QA-06).** The script was named as if it only checked test files, but `tsconfig.test.json` is the catch-all covering `src/renderer` + main + shared + `tests/**`. CI `quality` job now runs `typecheck:all` first, then `typecheck` (build config). Docs updated.
+
+### Quality
+
+- 601/601 vitest (61 files, −2 vacuous tests), lint 0, typecheck 0, typecheck:all 0, coverage 82.7/72.14/80.69/84.03 (thresholds 80/70/75/80 ✅).
+- Local `clavis-1.3.6-x64.AppImage` built and e2e **19/19** against it.
+
 ## v1.3.5 (2026-12-01)
 
 ### Changed (ARCH-01, ARCH-02)
