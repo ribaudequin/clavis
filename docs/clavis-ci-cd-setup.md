@@ -2,7 +2,7 @@
 
 > Reference doc for the CI/CD setup **implemented on 2026-09-03**. Describes the single Electron Forge build system consolidated from the previous dual (Forge + electron-builder) setup, and the GitHub Actions workflow that builds all targets remotely on native runners.
 >
-> **Updated 2026-10-02:** Forge downgraded to **6.4.2** (supply-chain, 30 CVEs), config moved from `forge.config.mts` to `package.json` → `config.forge`, `.rpm` target dropped, and a `quality` job (lint + typecheck + typecheck:test + test) now gates the build.
+> **Updated 2026-10-02:** Forge downgraded to **6.4.2** (supply-chain, 30 CVEs), config moved from `forge.config.mts` to `package.json` → `config.forge`, `.rpm` target dropped, and a `quality` job (lint + typecheck + typecheck:all + test) now gates the build.
 >
 > **Updated 2026-10-19:** actions bumped to their Node 24 majors (`checkout@v5`, `setup-node@v5`, `upload-artifact@v6`, `download-artifact@v7`, `action-gh-release@v3`) and CI `node-version` moved from 22 to 24; the `e2e` job is documented below.
 
@@ -43,14 +43,14 @@ One maker per platform, with `platforms` gating each to its OS:
 - `npm run build` — TypeScript main + copy preload + Vite renderer
 - `npm run make` — `electron-forge make` (all makers for current platform)
 - `npm run release` — `clean && build && make`
-- `npm run typecheck` / `npm run typecheck:test` / `npm run lint` / `npm test` — quality gates
+- `npm run typecheck` / `npm run typecheck:all` / `npm run lint` / `npm test` — quality gates (`typecheck:all` is the full typecheck: it covers `src/renderer` plus main/shared/tests, which the build-config `typecheck` excludes)
 - `make:appimage`, `make:windows`, electron-builder removed
 
 ## Workflow — `.github/workflows/release.yml`
 
 Five jobs (actions run on the Node 24 runtime; CI uses `node-version: 24`). A tag run is therefore **9 job instances**: `quality`, `e2e` ×2 locales, `e2e-cross` ×2 platforms, `build` ×3 platforms, `release`.
 
-1. **quality** (`ubuntu-latest`, every push and PR): `npm ci` → `npm run lint` → `npm run typecheck` → `npm run typecheck:test` → `npm test`.
+1. **quality** (`ubuntu-latest`, every push and PR): `npm ci` → `npm run lint` → `npm run typecheck:all` → `npm run typecheck` → `npm test`.
 2. **e2e** (`needs: quality`, `ubuntu-latest`, every push and PR) — `language: [en, pt]` matrix: `npm ci` → `npm run build` → `npm run package` → `xvfb-run -a npm run test:e2e` against `out/clavis-linux-x64/clavis`. Both locales are run because every selector in the suite is a two-locale pattern; Chromium reads `LANGUAGE`, not `LANG`.
 3. **e2e-cross** (`needs: quality`, matrix `windows-latest` / `macos-latest`, tag or `workflow_dispatch`): the same suite against the packaged build on each platform. It **gates the release** (REL-02) — `release` is `needs: [build, e2e-cross]`, so a tag whose Windows or macOS leg is red or skipped does not publish. `workflow_dispatch` is the manual channel: a tag cannot be iterated on, and a dispatch publishes nothing because `release` requires a push event.
 4. **build** (`needs: [quality, e2e]`, gated to `v*` tags) — matrix over `ubuntu-latest`, `windows-latest`, `macos-latest`:

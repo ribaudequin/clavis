@@ -44,11 +44,11 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Typecheck all (renderer + main + shared + tests)
+        run: npm run typecheck:all
 
-      - name: Typecheck tests
-        run: npm run typecheck:test
+      - name: Typecheck build config
+        run: npm run typecheck
 
       - name: Test
         run: npm test

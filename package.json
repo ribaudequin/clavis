@@ -32,7 +32,7 @@
     "test:e2e": "playwright test",
     "lint": "eslint . --ext .ts,.tsx,.mjs,.js,.cjs --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "typecheck:test": "tsc -p tsconfig.test.json",
+    "typecheck:all": "tsc -p tsconfig.test.json",
     "check:tag": "bash scripts/check-tag-version.sh",
     "memory:snapshot": "bash scripts/snapshot-memory.sh",
     "flatpak-make": "flatpak-builder --repo=repo build-dir flatpak/com.github.marcelosalvador.Clavis.yaml"

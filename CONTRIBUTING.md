@@ -14,7 +14,7 @@ Thank you for your interest in contributing to Clavis!
 
 - **Language:** TypeScript (frontend + backend), `.mts` for configs (`vite.config.mts`, `vitest.config.mts`). Electron Forge config lives in `package.json` → `config.forge` (Forge 6.4.2 ignores `forge.config.mts`).
 - **Style:** ESLint via `eslint.config.cjs` (flat config), plus `prettier` where configured.
-- **Tests:** `npm run test` (Vitest) and `npm run test:e2e` (Playwright, against the packaged build). The four gates CI runs are `npm run lint`, `npm run typecheck`, `npm run typecheck:test` and `npm run test`; all must pass.
+- **Tests:** `npm run test` (Vitest) and `npm run test:e2e` (Playwright, against the packaged build). The four gates CI runs are `npm run lint`, `npm run typecheck:all`, `npm run typecheck` and `npm run test`; all must pass. (`typecheck:all` is the full typecheck — it covers `src/renderer` too; `typecheck` is the build-config check.)
 - **Commits:** use short, descriptive messages (e.g., `feat(i18n): add EN fallback`). Check `CONVENTIONAL_COMMITS.md` if it exists.
 - **Branch:** keep the branch updated with `main` before opening a PR (`git pull --rebase origin main`).
 
@@ -36,8 +36,8 @@ clavis/
 ## PR requirements
 
 - [ ] `npm run lint` passes (0 errors)
-- [ ] `npm run typecheck` and `npm run typecheck:test` pass
-- [ ] `npm run test` passes — **603 tests in 63 files** as of `v1.3.5` (the count only goes up; it is not a target)
+- [ ] `npm run typecheck:all` and `npm run typecheck` pass
+- [ ] `npm run test` passes — **601 tests in 61 files** as of `v1.3.5` (the count only goes up; it is not a target)
 - [ ] No `release/` or `dist/` files included (see `.gitignore`)
 - [ ] `CHANGELOG.md` updated if the change is user-visible
 - [ ] `SECURITY.md` reviewed if the change touches encryption, IPC, or validation
@@ -49,7 +49,7 @@ npm install
 npm run build
 npm start          # Needs a Vite server on :3000 first; there is no `dev` script
 npm run test       # Vitest
-npm run typecheck && npm run typecheck:test && npm run lint
+npm run typecheck:all && npm run typecheck && npm run lint
 npm run make       # Build Linux targets (.deb, .AppImage)
 ```
 

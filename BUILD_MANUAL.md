@@ -63,11 +63,11 @@ Restrict to one platform with `npm run make -- --platform=linux`.
 | Command | Checks |
 |---------|--------|
 | `npm run lint` | ESLint (`no-explicit-any` must stay at 0) |
-| `npm run typecheck` | `tsc --noEmit` — main + shared process sources |
-| `npm run typecheck:test` | `tsc -p tsconfig.test.json` — test suite (excluded from `typecheck`) |
+| `npm run typecheck` | `tsc --noEmit` — build config: main + shared process sources (`src/renderer` excluded) |
+| `npm run typecheck:all` | `tsc -p tsconfig.test.json` — the full typecheck: `src/renderer` + main + shared + `tests/**` (everything the build config excludes) |
 | `npm test` | Vitest |
 
-`tsconfig.test.json` includes `tests/**/*.ts` **and** `tests/**/*.tsx`, so the component tests and `tests/e2e/**` are typechecked by the third command. The renderer sources are pulled into that same program through those test imports, which is how a type error in a `.tsx` component surfaces here even though `tsconfig.json` excludes `src/renderer` (P2.24, closed 2026-10-04).
+`tsconfig.test.json` includes `tests/**/*.ts` **and** `tests/**/*.tsx`, so the component tests and `tests/e2e/**` are typechecked by `typecheck:all`. The renderer sources are pulled into that same program through those test imports, which is how a type error in a `.tsx` component surfaces here even though `tsconfig.json` excludes `src/renderer` (P2.24, closed 2026-10-04; QA-06 renamed the script from `typecheck:test` to `typecheck:all` to reflect that it is the real, full typecheck).
 
 ## Key Config Files
 
@@ -85,7 +85,7 @@ Restrict to one platform with `npm run make -- --platform=linux`.
 ## CI/CD Workflow
 
 `.github/workflows/release.yml`:
-- **quality** job (`ubuntu-latest`, every push/PR): `npm ci` → `lint` → `typecheck` → `typecheck:test` → `test`.
+- **quality** job (`ubuntu-latest`, every push/PR): `npm ci` → `lint` → `typecheck:all` → `typecheck` → `test`.
 - **e2e** job (`needs: quality`, `ubuntu-latest`, every push/PR): matrix `language: [en, pt]` → `npm run package` → Playwright against the packaged build. Chromium reads `LANGUAGE`, not `LANG`.
 - **e2e-cross** job (`needs: quality`, matrix `windows-latest` / `macos-latest`, tags and `workflow_dispatch`): the same suite on the other two platforms. It **gates the release** (REL-02): `release` needs it, so a tag whose Windows or macOS leg is red or skipped does not publish.
 - **build** job (matrix `ubuntu-latest` / `windows-latest` / `macos-latest`, `needs: [quality, e2e]`, gated to `v*` tags): `npm ci` (Windows uses `--ignore-scripts` to keep argon2 prebuilds) → Squirrel `7z.exe` fix → Linux packaging tools → `npm run build` → `npm run make`. Uploads artefacts as `clavis-<os>-<ref>`; the Linux leg also runs the e2e suite against the AppImage before upload, and the macOS leg renames the `.dmg` to `clavis-<version>.dmg` so it can satisfy the release name check.

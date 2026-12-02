@@ -8,8 +8,8 @@
 
 ## Tests
 - [ ] `npm run lint` passes (0 errors)
-- [ ] `npm run typecheck` passes
-- [ ] `npm run typecheck:test` passes
+- [ ] `npm run typecheck:all` passes (full typecheck, includes `src/renderer`)
+- [ ] `npm run typecheck` passes (build config)
 - [ ] `npm test` passes
 - [ ] `npm run test:e2e` passes (for UI or behaviour changes)
 
