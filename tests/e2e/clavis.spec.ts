@@ -106,11 +106,18 @@ test('Escape closes the create modal without creating anything', async () => {
 test('Ctrl+N (⌘N on macOS) opens the create modal', async () => {
   const { window } = await open();
 
-  // The shortcut is bound on `document` (P1.7), so a page-level press reaches it.
+  // The shortcut is bound in a React effect, which runs only after the app mounts.
+  // `open()` waits for `domcontentloaded`, not for React, so wait for a control the app
+  // renders on mount before pressing.
+  await expect(window.getByRole('button', { name: UI.newDrawer })).toBeVisible({ timeout: 15000 });
+
+  // Press on an element, not via the page-level `window.keyboard` (which sends the key
+  // with no focused target — on Windows that keydown never reaches `document`, so the
+  // shortcut is silently lost). `locator.press` focuses its target first, exactly like
+  // the Ctrl+S test does with the content textarea; `body` is the neutral target here.
   // `ControlOrMeta` is the platform-correct modifier — Ctrl on Linux and Windows, ⌘ on
-  // macOS — the same mechanism the Ctrl+S test uses; a hardcoded `Control` would fire the
-  // handler on macOS (the app accepts ctrlKey *or* metaKey) while never touching ⌘N.
-  await window.keyboard.press('ControlOrMeta+n');
+  // macOS — the same mechanism the Ctrl+S test uses.
+  await window.locator('body').press('ControlOrMeta+n');
 
   // The create dialog is the one with the title field; its id is stable across locales.
   const dialog = window.getByRole('dialog');
