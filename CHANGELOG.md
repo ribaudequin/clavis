@@ -1,5 +1,26 @@
 # Changelog — Clavis
 
+## v1.3.8 (2026-12-03)
+
+### Added
+
+- **`Ctrl+N` / `⌘N` opens the New Drawer dialog (P1.7).** The last missing shortcut from P1.7 (Escape, Enter and Ctrl+S already existed). Bound on `document` (the page root is not a tab stop), with a guard so it never stacks a second modal while any overlay is open or a drawer is being viewed; the header "New Drawer" button carries `aria-keyshortcuts="Control+N Meta+N"`.
+
+### Fixed (remaining audit Low items)
+
+- **DOC-01 / DOC-02 — documentation drift.** `SECURITY.md` no longer cites volatile `store.ts:NNN` line numbers (they rotted again after ARCH-01/03/04); it references the owning symbol instead (`isCiphertextOverCap`/`unlockDrawer`, `atomicWrite`, `ensureDataDir`). `CONTRIBUTING.md` test count updated to the current 614/62; `DESIGN.md` overlay table corrected to `bg-opacity-60` for all five modals; `scripts/test-functional-local.sh` repointed to `out/clavis-linux-x64/clavis` and the deleted `functional-flow` spec replaced with `npm run test:e2e`. pt-PT `msg.about_description` now reads "notas encriptadas".
+- **PERF-01.** The `uuid` dependency is gone — `store.ts` uses the built-in `crypto.randomUUID()`. The `toast-vendor` manual chunk is now reachable (react-hot-toast was being swallowed by `react-vendor` because `'react-hot-toast'.includes('react')`); the build emits a separate `toast-vendor` chunk.
+- **OBS-01.** Duplicated success logging removed: the store is the single owner of operation-success logs (its "Drawers listed" promoted to info); the IPC handlers keep only their entry-debug and failure logs.
+- **REL-07.** `npm run clean` uses `fs.rmSync(..., { recursive: true, force: true })` instead of `rm -rf`, which is absent on the Windows CI matrix.
+
+### Accepted
+
+- **REL-06 — Windows signing stays out of scope.** No funding source for a code-signing certificate, so the Windows `.exe` remains deliberately unsigned (SmartScreen "unknown publisher"); the dead signing env vars were already removed in REL-04 and `SECURITY.md` §"Code signing and notarization" documents this. Same accepted-gap class as macOS notarisation and the arm64-only `.dmg`.
+
+### Quality
+
+- 616/616 vitest (62 files), lint 0, typecheck 0, typecheck:all 0, build OK. With this release every 2026-10-30 audit Low item is closed or accepted.
+
 ## v1.3.7 (2026-12-03)
 
 ### Fixed (UX-08 … UX-16 — accessibility & i18n polish)
