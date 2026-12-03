@@ -18,7 +18,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "clean": "rm -rf out/ release/ release_artifacts dist",
+    "clean": "node -e \"for (const d of ['out','release','release_artifacts','dist']) require('fs').rmSync(d, { recursive: true, force: true })\"",
     "build:main": "tsc",
     "build:preload": "node scripts/build-preload.mjs",
     "build:renderer": "vite build",
