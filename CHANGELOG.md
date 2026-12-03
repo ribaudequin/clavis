@@ -1,5 +1,23 @@
 # Changelog — Clavis
 
+## v1.3.7 (2026-12-03)
+
+### Fixed (UX-08 … UX-16 — accessibility & i18n polish)
+
+- **Per-item accessible names on row actions (UX-08).** The export and delete buttons in each drawer row carried no name distinguishing which drawer they act on; both now have an `aria-label` that includes the drawer title. `DeleteConfirmModal` associates the quoted drawer title with the dialog (`id="delete-confirm-drawer"`, added to `aria-describedby` only when a title is present), so a screen reader announces which drawer is being deleted.
+- **Toast icons hidden from assistive tech (UX-09).** The `❌` / `✅` / `⏳` toast icons are wrapped in `<span aria-hidden="true">`, so the polite live region announces only the message text.
+- **Capacity bar has progressbar semantics (UX-13).** The storage bar is now `role="progressbar"` with `aria-valuenow` / `aria-valuemin` / `aria-valuemax` and a stable `aria-label` (new `label.capacity` key in both locales); the inline `height` / `borderRadius` moved to `h-full rounded-full`, leaving only the dynamic width inline.
+- **Save shortcut bound on `document` (UX-16).** The page root is no longer a nameless tab stop (`tabIndex={0}` removed); Ctrl/Cmd+S is now bound on `document` via an effect (latest `handleSave` kept in a ref, same guard and `preventDefault`), and the Save button carries `aria-keyshortcuts="Control+S Meta+S"`.
+- **Reduced-motion support (UX-10).** A `@media (prefers-reduced-motion: reduce)` block neutralises the animations and transitions the app actually uses (`animate-in`, `animate-pulse`, `animate-spin`, transition utilities).
+- **Character count pluralizes (UX-11).** New `tPlural()` helper selects the singular/plural key via `Intl.PluralRules` for the active locale (`label.characters_one` / `_other`), so "1 character" / "1 caractere" read correctly; the percentage is routed through `formatNumber`.
+- **Invalid Tailwind class fixed (UX-12).** `overscroll-behave-contain` → `overscroll-contain` in `CreditsModal`.
+- **Dead translation keys removed (UX-14).** `msg.import_overwrite` and `msg.import_too_large` (verified unreferenced) deleted from both locales.
+- **Semver-aware update badge (UX-15).** New `src/renderer/utils/semver.ts` (`isNewerVersion`, no new dependency) compares the numeric `major.minor.patch` core after stripping a leading `v` and any pre-release suffix; the "new version" badge appears only when the latest release is strictly newer than the installed version (a string `!==` previously flagged downgrades and `-beta` differences).
+
+### Quality
+
+- 614/614 vitest (62 files, +13 tests), lint 0, typecheck 0, typecheck:all 0, build OK.
+
 ## v1.3.6 (2026-12-02)
 
 ### Changed (REL-05, ARCH-03, ARCH-04, QA-05, QA-06)

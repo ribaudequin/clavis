@@ -249,7 +249,9 @@ test('an exported drawer can be deleted and imported back, and still opens', asy
 
   // --- export -------------------------------------------------------------------
   const row = window.getByRole('listitem').filter({ hasText: 'Round Trip' });
-  await row.getByRole('button', { name: /^(export|exportar)$/i }).click();
+  // UX-08 — The row buttons carry an aria-label that names the drawer ("Export — Round
+  // Trip"), so the accessible name is no longer exactly btn.export; match the prefix.
+  await row.getByRole('button', { name: /^(export|exportar)\b/i }).click();
   // HYG-24 — The download's events go into the failure message. A stalled export
   // used to surface as a bare timeout that pointed at the harness; the events say
   // whether Chromium ever started the download and what state it reached, which is
@@ -267,7 +269,8 @@ test('an exported drawer can be deleted and imported back, and still opens', asy
   ).toBeVisible({ timeout: 10000 });
 
   // --- delete, so the import is not blocked by OVERWRITE-01 --------------------
-  await row.getByRole('button', { name: UI.delete }).click();
+  // UX-08 — Row delete button's accessible name is "Delete — Round Trip"; match the prefix.
+  await row.getByRole('button', { name: /^(delete|eliminar)\b/i }).click();
   const confirm = window.locator('[aria-labelledby="delete-confirm-title"]');
   await expect(confirm).toBeVisible({ timeout: 10000 });
   await confirm.getByRole('button', { name: UI.delete }).click();
