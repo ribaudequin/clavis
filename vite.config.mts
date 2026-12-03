@@ -16,11 +16,15 @@ export default defineConfig({
       output: {
         manualChunks: (id) => {
           if (id.includes('node_modules')) {
-            if (id.includes('react') || id.includes('react-dom')) {
-              return 'react-vendor';
-            }
+            // react-hot-toast must be checked before the react/react-dom branch:
+            // 'react-hot-toast'.includes('react') is true, so ordering it first is
+            // the only way it reaches its own chunk instead of being swallowed by
+            // react-vendor.
             if (id.includes('react-hot-toast')) {
               return 'toast-vendor';
+            }
+            if (id.includes('react') || id.includes('react-dom')) {
+              return 'react-vendor';
             }
             return 'vendor';
           }

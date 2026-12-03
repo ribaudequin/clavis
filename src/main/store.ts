@@ -1,7 +1,6 @@
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import * as os from 'os';
-import { v4 as uuidv4 } from 'uuid';
 import crypto from 'crypto';
 import { encrypt, decrypt, MAX_DECRYPTED_SIZE, DEFAULT_MEMORY_COST, MIN_MEMORY_COST, MAX_MEMORY_COST, MIN_TIME_COST, MAX_TIME_COST, MIN_PARALLELISM, MAX_PARALLELISM, DEFAULT_TIME_COST, DEFAULT_PARALLELISM, deriveKey, ContentTooLargeError, CiphertextTooLargeError, KdfBackendUnavailableError, type KDFParams } from './encryption.js';
 import { logger } from './logger.js';
@@ -453,7 +452,7 @@ export async function listDrawers(): Promise<ListDrawersResult> {
         logger.error('listDrawers read failed', { file, error: e instanceof Error ? e.message : String(e) });
       }
     }
-    logger.debug('Drawers listed', { count: drawers.length });
+    logger.info('Drawers listed', { count: drawers.length });
     return { ok: true, drawers };
   } catch (e) {
     logger.error('listDrawers readdir failed', { error: e instanceof Error ? e.message : String(e) });
@@ -479,7 +478,7 @@ export async function createDrawer(
       throw new Error(describePasswordPolicy());
     }
 
-    const id = uuidv4();
+    const id = crypto.randomUUID();
     const now = Date.now();
     const iconData = generateIconData(id);
     const placeholderContent = '';

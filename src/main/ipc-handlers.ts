@@ -229,7 +229,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
         },
       };
     }
-    logger.info('Drawers listed', { count: result.drawers.length });
     return { ok: true, data: result.drawers };
   });
 
@@ -240,7 +239,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
       { title, password },
       async (validated) => {
         const data = await createDrawer(validated.title, validated.password);
-        logger.info('Drawer created', { id: data.id, titleLength: data.title?.length || 0 });
         return { ok: true, data };
       },
       { code: ErrorCode.WRITE_FAILED, message: 'Failed to create drawer' },
@@ -295,7 +293,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
         }
         // Success: reset rate limit
         unlockRateLimits.delete(validated.id);
-        logger.info('Drawer unlocked', { id });
         return { ok: true, data: result.data };
       },
       { code: ErrorCode.DECRYPT_FAILED, message: 'Failed to unlock drawer' },
@@ -346,7 +343,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
           logger.warn('Save refused', { id, reason: result.reason });
           return { ok: false, error: { code: mapped.code, message: mapped.message } };
         }
-        logger.info('Drawer saved', { id });
         return { ok: true, data: undefined };
       },
       { code: ErrorCode.WRITE_FAILED, message: 'Failed to save drawer' },
@@ -402,7 +398,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
             },
           };
         }
-        logger.info('Drawer deleted', { id });
         return { ok: true, data: undefined };
       },
       { code: ErrorCode.WRITE_FAILED, message: 'Failed to delete drawer' },
@@ -564,7 +559,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
         } finally {
           await handle.close();
         }
-        logger.info('Drawer imported', { fileName: path.basename(filePath) });
         return { ok: true, data: undefined };
       } catch (e) {
         // importDrawerRaw re-throws both of these by type specifically so this layer can say
