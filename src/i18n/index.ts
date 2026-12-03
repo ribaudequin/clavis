@@ -76,8 +76,6 @@ export const translations: Record<string, TranslationDict> = {
     'msg.saving': 'A guardar...',
     'msg.deleting': 'A eliminar...',
     'msg.irreversible': 'Esta ação é irreversível. Uma vez eliminada, a gaveta e todo o seu conteúdo não podem ser recuperados.',
-    'msg.import_overwrite': 'Gaveta já existe — a sobrescrita está bloqueada.',
-    'msg.import_too_large': 'Ficheiro demasiado grande.',
     'msg.address_copied': 'Endereço copiado.',
     'msg.copy_failed': 'Falha ao copiar.',
     'btn.copy_address': 'Copiar endereço',
@@ -88,7 +86,14 @@ export const translations: Record<string, TranslationDict> = {
     'label.licence': 'Licença',
     'msg.about_description': 'A Clavis é uma aplicação de notas cifradas, de código aberto e multiplataforma, criada para manter as suas palavras-passe, PINs, dados bancários e códigos seguros privados e protegidos.',
     'msg.source_welcome': 'O código-fonte, os problemas e as contribuições são bem-vindos no',
-    'label.characters': '{cp} caracteres',
+    // UX-11 — The character count pluralizes. The singular/plural choice is made by
+    // Intl.PluralRules for the active locale (see tPlural) rather than a hand-rolled
+    // `n === 1` test, so each locale's own CLDR category is used. {cp} is formatted by
+    // the caller through formatNumber.
+    'label.characters_one': '{cp} caractere',
+    'label.characters_other': '{cp} caracteres',
+    // UX-13 — Stable accessible name for the capacity bar (a progressbar needs a name).
+    'label.capacity': 'Armazenamento usado',
     'label.percent': '{pct}%',
     'label.bytes': '{b} / {max} bytes',
     'label.at_limit': 'Guardar bloqueado — limite de BYTES: {b} / {max} bytes.',
@@ -194,8 +199,6 @@ export const translations: Record<string, TranslationDict> = {
     'msg.saving': 'Saving...',
     'msg.deleting': 'Deleting...',
     'msg.irreversible': 'This action is irreversible. Once deleted, the drawer and all its contents cannot be recovered.',
-    'msg.import_overwrite': 'Drawer already exists — overwrite blocked.',
-    'msg.import_too_large': 'File too large.',
     'msg.address_copied': 'Address copied',
     'msg.copy_failed': 'Failed to copy',
     'btn.copy_address': 'Copy address',
@@ -206,7 +209,11 @@ export const translations: Record<string, TranslationDict> = {
     'label.licence': 'Licence',
     'msg.about_description': 'Clavis is an open-source, cross-platform encrypted notes app built to keep your passwords, PINs, bank details, and safe codes private and secure.',
     'msg.source_welcome': 'Source code, issues, and contributions are welcome on',
-    'label.characters': '{cp} characters',
+    // UX-11 — See the pt-PT note: the singular/plural split is chosen by Intl.PluralRules.
+    'label.characters_one': '{cp} character',
+    'label.characters_other': '{cp} characters',
+    // UX-13 — Stable accessible name for the capacity bar (a progressbar needs a name).
+    'label.capacity': 'Storage used',
     'label.percent': '{pct}%',
     'label.bytes': '{b} / {max} bytes',
     'label.at_limit': 'Save blocked — BYTE limit: {b} / {max} bytes.',
@@ -296,6 +303,17 @@ export function t(key: string, params?: Record<string, string>): string {
   const value = dict[key] !== undefined ? dict[key] : (translations['en'][key] !== undefined ? translations['en'][key] : key);
   if (!params) return value;
   return value.replace(/\{(\w+)\}/g, (token: string, name: string) => (params[name] !== undefined ? params[name] : token));
+}
+
+// UX-11 — Plural-aware lookup. The count selects the key through the active locale's CLDR
+// plural rules (Intl.PluralRules): the 'one' category takes the singular key, every other
+// category takes the plural key. This keeps "1 character" / "2 characters" and the pt-PT
+// "1 caractere" / "2 caracteres" in the catalogue, chosen by the locale's own rules rather
+// than a hand-rolled `n === 1` test. The count itself is formatted by the caller through
+// formatNumber, so digit grouping stays locale-aware.
+export function tPlural(count: number, oneKey: string, otherKey: string, params?: Record<string, string>): string {
+  const key = new Intl.PluralRules(detectLocale()).select(count) === 'one' ? oneKey : otherKey;
+  return t(key, params);
 }
 
 const ERROR_MESSAGE_KEYS: Record<ErrorCode, string> = {

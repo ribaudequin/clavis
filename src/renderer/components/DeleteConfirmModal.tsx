@@ -46,7 +46,7 @@ function DeleteConfirmModal({ drawerTitle, onConfirm, onCancel }: DeleteConfirmM
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-confirm-title"
-      aria-describedby="delete-confirm-desc"
+      aria-describedby={drawerTitle ? 'delete-confirm-desc delete-confirm-drawer' : 'delete-confirm-desc'}
     >
       <div className="bg-red-50 border-2 border-red-600 rounded-lg p-6 w-96 shadow-xl">
         <div className="w-12 h-12 mx-auto mb-4 flex items-center justify-center">
@@ -56,7 +56,7 @@ function DeleteConfirmModal({ drawerTitle, onConfirm, onCancel }: DeleteConfirmM
           {t('btn.delete')}
         </h2>
         {drawerTitle && (
-          <p className="text-sm text-red-700 text-center mb-2 font-medium">&quot;{drawerTitle}&quot;</p>
+          <p id="delete-confirm-drawer" className="text-sm text-red-700 text-center mb-2 font-medium">&quot;{drawerTitle}&quot;</p>
         )}
         <p id="delete-confirm-desc" className="text-sm text-red-800 text-center mb-6">
           {t('msg.irreversible')}

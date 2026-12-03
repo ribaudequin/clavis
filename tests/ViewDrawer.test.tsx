@@ -310,6 +310,23 @@ describe('ViewDrawer', () => {
       expect(screen.getByText('100%')).toBeTruthy();
     });
 
+    it('exposes the capacity bar as a labelled progressbar with no inline height/radius', () => {
+      // UX-13 — The fill is a real progressbar with an accessible name and value, and the
+      // static height/borderRadius moved to classes: only the dynamic width stays inline.
+      const { container } = renderDrawer({ initialContent: 'x'.repeat(445) });
+      const bar = capacityBar(container);
+      expect(bar.getAttribute('role')).toBe('progressbar');
+      expect(bar.getAttribute('aria-valuenow')).toBe('45');
+      expect(bar.getAttribute('aria-valuemin')).toBe('0');
+      expect(bar.getAttribute('aria-valuemax')).toBe('100');
+      expect(bar.getAttribute('aria-label')).toBe(translations['en']['label.capacity']);
+      expect(bar.className).toContain('h-full');
+      expect(bar.className).toContain('rounded-full');
+      expect(bar.style.height).toBe('');
+      expect(bar.style.borderRadius).toBe('');
+      expect(bar.style.width).toBe('45%');
+    });
+
     it('keeps the bar green below 90% of the byte ceiling and stays silent about the limit', () => {
       const { container } = renderDrawer({ initialContent: 'x'.repeat(890) });
       expect(capacityBar(container).className).toContain('bg-green-500');
@@ -348,7 +365,7 @@ describe('ViewDrawer', () => {
 
       cleanup();
       renderDrawer({ initialContent: 'x' });
-      expect(screen.getByText(/characters$/).textContent).toBe('1 characters');
+      expect(screen.getByText(/characters?$/).textContent).toBe('1 character');
 
       cleanup();
       setLanguage('pt-PT');
@@ -357,12 +374,12 @@ describe('ViewDrawer', () => {
 
       cleanup();
       renderDrawer({ initialContent: 'x' });
-      expect(screen.getByText(/caracteres$/).textContent).toBe('1 caracteres');
+      expect(screen.getByText(/caracteres?$/).textContent).toBe('1 caractere');
 
       cleanup();
       setLanguage('en-US');
       renderDrawer({ initialContent: 'x' });
-      expect(screen.getByText(/characters$/).textContent).toBe('1 characters');
+      expect(screen.getByText(/characters?$/).textContent).toBe('1 character');
     });
 
     // The value the user actually reads at the real ceiling, formatted by the platform for
@@ -397,9 +414,12 @@ describe('ViewDrawer', () => {
         });
         // The character count carries no ceiling at all, so it must not even have the
         // placeholder: a stray {max} here is how the misleading "half full" came back.
+        // UX-11 split the count into a singular and a plural key; neither may carry {max}.
         expect({
           locale,
-          usesMax: translations[locale]['label.characters'].includes('{max}'),
+          usesMax:
+            translations[locale]['label.characters_one'].includes('{max}') ||
+            translations[locale]['label.characters_other'].includes('{max}'),
           bytesUsesMax: translations[locale]['label.bytes'].includes('{max}'),
         }).toEqual({ locale, usesMax: false, bytesUsesMax: true });
         expect({ locale, percent: translations[locale]['label.percent'] })
@@ -412,8 +432,17 @@ describe('ViewDrawer', () => {
           stale: false,
         });
       }
-      expect({ en: translations['en']['label.characters'], pt: translations['pt-PT']['label.characters'] })
-        .toEqual({ en: '{cp} characters', pt: '{cp} caracteres' });
+      expect({
+        enOne: translations['en']['label.characters_one'],
+        enOther: translations['en']['label.characters_other'],
+        ptOne: translations['pt-PT']['label.characters_one'],
+        ptOther: translations['pt-PT']['label.characters_other'],
+      }).toEqual({
+        enOne: '{cp} character',
+        enOther: '{cp} characters',
+        ptOne: '{cp} caractere',
+        ptOther: '{cp} caracteres',
+      });
     });
 
     it('does not recount the content when an unrelated field changes', () => {
@@ -466,7 +495,7 @@ describe('ViewDrawer', () => {
       fireEvent.change(textarea, { target: { value: 'ab' } });
       fireEvent.change(textarea, { target: { value: 'abc' } });
       expect(screen.getByText(/^5 characters$/)).toBeTruthy();
-      expect(screen.queryByText(/^1 characters$/)).toBeNull();
+      expect(screen.queryByText(/^1 character$/)).toBeNull();
       expect(screen.queryByText(/^2 characters$/)).toBeNull();
 
       act(() => {
@@ -474,7 +503,7 @@ describe('ViewDrawer', () => {
       });
 
       expect(screen.getByText(/^3 characters$/)).toBeTruthy();
-      expect(screen.queryByText(/^1 characters$/)).toBeNull();
+      expect(screen.queryByText(/^1 character$/)).toBeNull();
       expect(screen.queryByText(/^2 characters$/)).toBeNull();
       expect(encode).toHaveBeenCalledTimes(2);
     });

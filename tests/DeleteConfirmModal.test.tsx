@@ -208,13 +208,30 @@ describe('DeleteConfirmModal accessibility contract', () => {
     renderModal({ drawerTitle: 'Banco Central' });
     const dialog = screen.getByRole('dialog');
 
-    expect(dialog.getAttribute('aria-describedby')).toBe('delete-confirm-desc');
+    // UX-08 — The drawer title is now part of the description, so the screen reader
+    // announces which drawer is being deleted, not just the irreversible warning.
+    expect(dialog.getAttribute('aria-describedby')).toBe('delete-confirm-desc delete-confirm-drawer');
 
-    const descId = dialog.getAttribute('aria-describedby');
-    const description = descId === null ? null : document.getElementById(descId);
+    const description = document.getElementById('delete-confirm-desc');
     expect(description).not.toBeNull();
     expect(description?.tagName).toBe('P');
     expect(description?.textContent).toBe(t('msg.irreversible'));
+
+    const drawerDescription = document.getElementById('delete-confirm-drawer');
+    expect(drawerDescription).not.toBeNull();
+    expect(drawerDescription?.tagName).toBe('P');
+    expect(drawerDescription?.textContent).toBe('"Banco Central"');
+
+    expect(dialog).toHaveAccessibleDescription(/irreversible/);
+    expect(dialog).toHaveAccessibleDescription(/Banco Central/);
+  });
+
+  it('names only the warning in aria-describedby when no drawer title is given', () => {
+    renderModal();
+    const dialog = screen.getByRole('dialog');
+
+    expect(dialog.getAttribute('aria-describedby')).toBe('delete-confirm-desc');
+    expect(document.getElementById('delete-confirm-drawer')).toBeNull();
     expect(dialog).toHaveAccessibleDescription(t('msg.irreversible'));
   });
 

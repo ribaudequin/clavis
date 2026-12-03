@@ -165,7 +165,7 @@ describe('the export', () => {
 
   async function exportTheDrawer(): Promise<void> {
     render(<HomeScreen />);
-    const button = await screen.findByRole('button', { name: 'Export' });
+    const button = await screen.findByRole('button', { name: /^Export/ });
     fireEvent.click(button);
     await waitFor(() => expect(clickedAnchors.length).toBe(1));
   }
@@ -251,7 +251,7 @@ describe('the export', () => {
     // fallback timer would be the only thing left holding the blob — and it would
     // fire a toast into a screen that is no longer there.
     const { unmount } = render(<HomeScreen />);
-    const button = await screen.findByRole('button', { name: 'Export' });
+    const button = await screen.findByRole('button', { name: /^Export/ });
     fireEvent.click(button);
     await waitFor(() => expect(clickedAnchors.length).toBe(1));
 

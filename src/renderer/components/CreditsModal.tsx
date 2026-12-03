@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { t } from '../../i18n';
+import { isNewerVersion } from '../utils/semver';
 import type { Result } from '../../shared/types';
 import { toast } from 'react-hot-toast';
 import HeartIcon from '../../../icons/svg/heart.svg?react';
@@ -90,7 +91,11 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
         return;
       }
       const tag = (updateResult.data?.tag_name || '').replace(/^v/, '');
-      if (tag && version && tag !== version) setNewVersion(updateResult.data?.tag_name || null);
+      // UX-15 — Show the badge only when the latest release is strictly newer than the
+      // installed version, comparing the numeric major.minor.patch core (a leading `v` and
+      // any `-beta`-style suffix are ignored). A string `!==` here flagged downgrades and
+      // pre-release differences as updates.
+      if (tag && version && isNewerVersion(tag, version)) setNewVersion(updateResult.data?.tag_name || null);
     }
     load();
     return () => { cancelled = true; };
@@ -123,7 +128,7 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
     >
       <div
         ref={modalRef}
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 max-h-[85vh] overflow-y-auto overscroll-behave-contain animate-in zoom-in-95 duration-200"
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 max-h-[85vh] overflow-y-auto overscroll-contain animate-in zoom-in-95 duration-200"
       >
         <div className="relative p-6 pb-2">
           <div className="flex items-start gap-3 mb-5">

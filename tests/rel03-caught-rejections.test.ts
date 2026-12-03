@@ -106,7 +106,8 @@ describe('REL-03 / A2 — a rejected bridge call is shown, not swallowed', () =>
     };
 
     renderHome();
-    fireEvent.click(await screen.findByRole('button', { name: t('btn.export') }));
+    // The row's accessible name now carries the drawer title (UX-08): "Export — Banco Central".
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(t('btn.export')) }));
 
     await waitFor(() => expect(toastMessages()).toContain(t('msg.error_export')));
   });
@@ -138,7 +139,8 @@ describe('REL-03 / A2 — a rejected bridge call is shown, not swallowed', () =>
     };
 
     renderHome();
-    fireEvent.click(await screen.findByRole('button', { name: t('btn.delete') }));
+    // The row's accessible name now carries the drawer title (UX-08): "Delete — Banco Central".
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(t('btn.delete')) }));
 
     // The card's Delete opens the confirm modal, which has a Delete of its own — the two
     // share a label by design, so the modal is reached through its dialog role rather

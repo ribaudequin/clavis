@@ -23,21 +23,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }): Reac
               border: '1px solid var(--danger-border)',
               color: 'var(--danger-text)',
             },
-            icon: '❌',
+            icon: <span aria-hidden="true">❌</span>,
           },
           success: {
             style: {
               border: '1px solid var(--success-border)',
               color: 'var(--success-text)',
             },
-            icon: '✅',
+            icon: <span aria-hidden="true">✅</span>,
           },
           loading: {
             style: {
               border: '1px solid var(--info-border)',
               color: 'var(--info-text)',
             },
-            icon: '⏳',
+            icon: <span aria-hidden="true">⏳</span>,
           },
         }}
       />

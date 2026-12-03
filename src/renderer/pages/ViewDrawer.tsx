@@ -3,7 +3,7 @@ import { Result } from '../../shared/types';
 import { MAX_PLAINTEXT_BYTES, MAX_CONTENT_CODE_POINTS, countCodePoints } from '../../shared/limits';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
 import DiscardChangesModal from '../components/DiscardChangesModal';
-import { t, tError, formatNumber } from '../../i18n';
+import { t, tError, tPlural, formatNumber } from '../../i18n';
 import { toast } from 'react-hot-toast';
 
 export const CONTENT_COUNTER_DEBOUNCE_MS = 200;
@@ -124,13 +124,26 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
     void handleSave();
   }
 
-  function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-      if (saving || deleting || showDeleteConfirm || showDiscardConfirm) return;
-      e.preventDefault();
-      void handleSave();
+  // UX-16 — The save shortcut is bound on `document`, not on a React onKeyDown on the
+  // root: the root is no longer a tab stop (a nameless focusable <div> is a WCAG 2.4.x
+  // problem and an extra tab stop), so a handler that only fires while the root has focus
+  // would never run. The latest handleSave is kept in a ref so the listener always saves
+  // the current title/content without re-binding on every keystroke; the guard states are
+  // effect dependencies so the listener is refreshed whenever one of them changes.
+  const handleSaveRef = React.useRef(handleSave);
+  handleSaveRef.current = handleSave;
+
+  React.useEffect(() => {
+    function onDocumentKeyDown(e: KeyboardEvent): void {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        if (saving || deleting || showDeleteConfirm || showDiscardConfirm) return;
+        e.preventDefault();
+        void handleSaveRef.current();
+      }
     }
-  }
+    document.addEventListener('keydown', onDocumentKeyDown);
+    return () => document.removeEventListener('keydown', onDocumentKeyDown);
+  }, [saving, deleting, showDeleteConfirm, showDiscardConfirm]);
 
   // Counted in the two units the ceilings are actually expressed in: code points (what
   // the save schema's .max() counts) and UTF-8 bytes (what encrypt() enforces). Not
@@ -147,7 +160,7 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
   const atRisk = bytePct >= 0.9;
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col" onKeyDown={handleKeyDown} tabIndex={0}>
+    <div className="min-h-screen bg-gray-50 flex flex-col">
       <header className="bg-white border-b px-6 py-4 flex items-center cursor-default">
         <button onClick={handleBack} className="text-blue-600 hover:text-blue-800 mr-4 text-sm">
           ← {t('btn.back')}
@@ -180,12 +193,20 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
               that refuses a save: every code point costs 1-4 UTF-8 bytes, so passing the byte
               cap implies passing it. Showing it as a percentage of anything was therefore
               misleading by construction — it read "half full" next to a full red bar. */}
-          <span className="shrink-0">{t('label.characters', { cp: formatNumber(codePoints) })}</span>
+          <span className="shrink-0">{tPlural(codePoints, 'label.characters_one', 'label.characters_other', { cp: formatNumber(codePoints) })}</span>
           <span aria-hidden="true">·</span>
           <div className="flex-1 h-1.5 rounded-full bg-gray-200 overflow-hidden">
-            <div className={bytePct >= 1 ? 'bg-red-600' : bytePct >= 0.9 ? 'bg-amber-500' : 'bg-green-500'} style={{ width: `${pct}%`, height: '100%', borderRadius: 9999 }} />
+            <div
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={t('label.capacity')}
+              className={bytePct >= 1 ? 'h-full rounded-full bg-red-600' : bytePct >= 0.9 ? 'h-full rounded-full bg-amber-500' : 'h-full rounded-full bg-green-500'}
+              style={{ width: `${pct}%` }}
+            />
           </div>
-          <span className="shrink-0 tabular-nums">{t('label.percent', { pct: String(pct) })}</span>
+          <span className="shrink-0 tabular-nums">{t('label.percent', { pct: formatNumber(pct) })}</span>
           <span aria-hidden="true">·</span>
           <span className={atRisk ? 'shrink-0 text-amber-700 font-medium tabular-nums' : 'shrink-0 tabular-nums'}>{t('label.bytes', { b: formatNumber(bytes), max: maxBytes })}</span>
           {bytePct >= 1 && <span className="text-red-600 font-semibold ml-2">{t('label.at_limit', { b: formatNumber(bytes), max: maxBytes })}</span>}
@@ -204,6 +225,7 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
         <button
           onClick={handleSave}
           disabled={saving || deleting}
+          aria-keyshortcuts="Control+S Meta+S"
           className="px-3 py-1 text-sm text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-2 transition-colors"
         >
           {saving && showSpinner ? (

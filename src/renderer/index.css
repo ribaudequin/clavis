@@ -51,3 +51,22 @@ header {
   color: #6b7280;
   opacity: 1;
 }
+
+/* UX-10 — Respect the user's reduced-motion preference. The utilities the app
+   actually uses are neutralised: the entrance/zoom animations (animate-in),
+   the skeleton pulse (animate-pulse), the save spinner (animate-spin), and every
+   transition utility. Scoped to those classes so nothing else is affected. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .animate-pulse,
+  .animate-spin,
+  .transition,
+  .transition-all,
+  .transition-colors,
+  .transition-opacity,
+  .transition-transform,
+  .transition-shadow {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -427,6 +427,7 @@ if (viewState) {
                  type="button"
                  onClick={(e) => { e.stopPropagation(); handleExport(drawer.id); }}
                  disabled={exportingId === drawer.id}
+                 aria-label={`${t('btn.export')} — ${drawer.title}`}
                  className="text-xs text-gray-600 hover:text-gray-700 disabled:opacity-50"
                >
                  {exportingId === drawer.id ? t('btn.exporting') : t('btn.export')}
@@ -435,6 +436,7 @@ if (viewState) {
                  type="button"
                  onClick={(e) => { e.stopPropagation(); handleDelete(drawer.id); setConfirmDeleteTitle(drawer.title); }}
                  disabled={deletingId === drawer.id}
+                 aria-label={`${t('btn.delete')} — ${drawer.title}`}
                  className="text-xs text-red-700 hover:text-red-800 disabled:opacity-50"
                >
                  {deletingId === drawer.id ? t('btn.deleting') : t('btn.delete')}

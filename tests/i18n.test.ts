@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { translations, t, tError, resolveLocale, applyDocumentLanguage } from '../src/i18n';
+import { translations, t, tError, tPlural, resolveLocale, applyDocumentLanguage } from '../src/i18n';
 import { ErrorCode } from '../src/shared/types';
 import { PASSWORD_MIN_LENGTH, PASSPHRASE_MIN_LENGTH } from '../src/shared/password-policy';
 import * as fs from 'fs';
@@ -228,6 +228,39 @@ describe('t()', () => {
     expect(t('msg.not_a_real_key')).toBe('msg.not_a_real_key');
     expect(() => t('msg.not_a_real_key', PARAMS)).not.toThrow();
     expect(t('msg.not_a_real_key', PARAMS)).toBe('msg.not_a_real_key');
+  });
+});
+
+// UX-11 — The character count pluralizes through Intl.PluralRules for the active locale.
+// The two locales disagree on 0 (Portuguese takes the singular, English the plural), so the
+// guard is stated per locale rather than as one shared expectation.
+describe('tPlural()', () => {
+  const ONE = 'label.characters_one';
+  const OTHER = 'label.characters_other';
+
+  it('selects the singular key for 1 and the plural key for many, in English', () => {
+    setLanguage('en');
+    expect(tPlural(1, ONE, OTHER, { cp: '1' })).toBe('1 character');
+    expect(tPlural(2, ONE, OTHER, { cp: '2' })).toBe('2 characters');
+    expect(tPlural(5, ONE, OTHER, { cp: '5' })).toBe('5 characters');
+    // English treats 0 as plural.
+    expect(tPlural(0, ONE, OTHER, { cp: '0' })).toBe('0 characters');
+  });
+
+  it('selects the singular key for 1 and the plural key for many, in pt-PT', () => {
+    setLanguage('pt-PT');
+    expect(tPlural(1, ONE, OTHER, { cp: '1' })).toBe('1 caractere');
+    expect(tPlural(2, ONE, OTHER, { cp: '2' })).toBe('2 caracteres');
+    expect(tPlural(5, ONE, OTHER, { cp: '5' })).toBe('5 caracteres');
+  });
+
+  it('treats 0 as plural in both locales, as this CLDR data does', () => {
+    // The split is not a hand-rolled `n === 1` test precisely so the locale's own CLDR
+    // category decides: here both en and pt-PT put 0 in the plural, and the helper follows.
+    setLanguage('pt-PT');
+    expect(tPlural(0, ONE, OTHER, { cp: '0' })).toBe('0 caracteres');
+    setLanguage('en');
+    expect(tPlural(0, ONE, OTHER, { cp: '0' })).toBe('0 characters');
   });
 });
 
