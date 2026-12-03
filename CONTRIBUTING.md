@@ -37,7 +37,7 @@ clavis/
 
 - [ ] `npm run lint` passes (0 errors)
 - [ ] `npm run typecheck:all` and `npm run typecheck` pass
-- [ ] `npm run test` passes — **601 tests in 61 files** as of `v1.3.5` (the count only goes up; it is not a target)
+- [ ] `npm run test` passes — **614 tests in 62 files** as of `v1.3.7` (the count only goes up; it is not a target)
 - [ ] No `release/` or `dist/` files included (see `.gitignore`)
 - [ ] `CHANGELOG.md` updated if the change is user-visible
 - [ ] `SECURITY.md` reviewed if the change touches encryption, IPC, or validation

@@ -503,9 +503,9 @@ is not uniform, and this is drift rather than intent:
 |---|---|
 | `DeleteConfirmModal` | `bg-black bg-opacity-60` |
 | `DiscardChangesModal` | `bg-black bg-opacity-60` |
-| `PasswordModal` | `bg-black bg-opacity-50` |
-| `CreateDrawerModal` | `bg-black bg-opacity-50` |
-| `CreditsModal` | `bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-in fade-in duration-200` |
+| `PasswordModal` | `bg-black bg-opacity-60` |
+| `CreateDrawerModal` | `bg-black bg-opacity-60` |
+| `CreditsModal` | `bg-black bg-opacity-60 flex items-center justify-center z-50 animate-in fade-in duration-200` |
 
 For a new modal use `bg-black bg-opacity-60`; it is the value the two confirmation dialogs use,
 and `60` is what the destructive overlay needs to separate the panel from the app behind it.

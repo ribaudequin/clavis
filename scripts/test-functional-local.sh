@@ -1,17 +1,18 @@
 #!/bin/bash
 # Functional smoke + recommended flow for local Clavis build
-# Requires DISPLAY=:0 (Electron GUI) and build present (npm run build / make)
+# Requires a display (Electron GUI) and a build present (npm run build / package / make)
 set -euo pipefail
 
-BUILD="release_artifacts/Clavis-0.5.1-beta.AppImage"
-# Fallback to local electron build
+# Current packager output (electron-forge package / make on Linux)
+BUILD="out/clavis-linux-x64/clavis"
+# Legacy fallback for older local layouts
 if [[ ! -f "$BUILD" ]]; then
   BUILD="dist/linux-unpacked/clavis"
 fi
 
 echo "=== Clavis functional test ==="
 echo "Binary: $BUILD"
-[[ -f "$BUILD" ]] || { echo "Build not found. Run: npm run make"; exit 1; }
+[[ -f "$BUILD" ]] || { echo "Build not found. Run: npm run package (or npm run make)"; exit 1; }
 
 echo "=== 1. Smoke start ==="
 # Launch with isolated user dir to avoid mixing real profile (HYG-16 fix)
@@ -19,11 +20,14 @@ DISPLAY=:0 "$BUILD" --user-data-dir=/tmp/clavis-test-$$ &
 PID=$!
 sleep 4
 
-echo "=== 2. Flow (Playwright direct, not vitest) ==="
-if command -v npx >/dev/null 2>&1 && [[ -f node_modules/.bin/playwright ]]; then
-  DISPLAY=:0 npx playwright test tests/e2e/functional-flow.test.ts --reporter=line || echo "Playwright test ended (check report)"
+echo "=== 2. E2E suite (Playwright) ==="
+if [[ -n "${DISPLAY:-}" ]]; then
+  npm run test:e2e || echo "E2E suite ended (check report)"
+elif command -v xvfb-run >/dev/null 2>&1; then
+  xvfb-run -a npm run test:e2e || echo "E2E suite ended (check report)"
 else
-  echo "Playwright not installed; install with: npm install -D @playwright/test"
+  echo "No DISPLAY and xvfb-run not found; skipping E2E suite."
+  echo "Install xvfb (e.g. apt-get install xvfb) or run on a machine with a display."
 fi
 
 echo "=== 3. Cleanup ==="

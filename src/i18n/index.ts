@@ -84,7 +84,7 @@ export const translations: Record<string, TranslationDict> = {
     'about.version': 'Versão {version}',
     'about.studio': 'Uma app Bandua Studio · por Marcelo Salvador',
     'label.licence': 'Licença',
-    'msg.about_description': 'A Clavis é uma aplicação de notas cifradas, de código aberto e multiplataforma, criada para manter as suas palavras-passe, PINs, dados bancários e códigos seguros privados e protegidos.',
+    'msg.about_description': 'A Clavis é uma aplicação de notas encriptadas, de código aberto e multiplataforma, criada para manter as suas palavras-passe, PINs, dados bancários e códigos seguros privados e protegidos.',
     'msg.source_welcome': 'O código-fonte, os problemas e as contribuições são bem-vindos no',
     // UX-11 — The character count pluralizes. The singular/plural choice is made by
     // Intl.PluralRules for the active locale (see tPlural) rather than a hand-rolled
