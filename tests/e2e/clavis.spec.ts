@@ -103,6 +103,25 @@ test('Escape closes the create modal without creating anything', async () => {
   await expect(window.getByRole('listitem')).toHaveCount(0);
 });
 
+test('Ctrl+N (⌘N on macOS) opens the create modal', async () => {
+  const { window } = await open();
+
+  // The shortcut is bound on `document` (P1.7), so a page-level press reaches it.
+  // `ControlOrMeta` is the platform-correct modifier — Ctrl on Linux and Windows, ⌘ on
+  // macOS — the same mechanism the Ctrl+S test uses; a hardcoded `Control` would fire the
+  // handler on macOS (the app accepts ctrlKey *or* metaKey) while never touching ⌘N.
+  await window.keyboard.press('ControlOrMeta+n');
+
+  // The create dialog is the one with the title field; its id is stable across locales.
+  const dialog = window.getByRole('dialog');
+  await expect(dialog.locator('#drawer-title')).toBeVisible({ timeout: 10000 });
+
+  // Close it again; Escape abandons the form without creating anything.
+  await window.keyboard.press('Escape');
+  await expect(window.getByRole('dialog')).toHaveCount(0);
+  await expect(window.getByRole('listitem')).toHaveCount(0);
+});
+
 test('Enter in the create form submits it', async () => {
   const { window } = await open();
 

@@ -153,6 +153,32 @@ function HomeScreen(): React.JSX.Element {
     };
   }, []);
 
+  // P1.7 — The "New Drawer" shortcut (Ctrl+N, or ⌘N on macOS), bound on `document`
+  // for the same reason the save shortcut is (UX-16, ViewDrawer): the root is not a
+  // tab stop, so a React onKeyDown on it would only fire while it held focus. The
+  // native menu is gone (Menu.setApplicationMenu(null)), so there is no accelerator
+  // to clash with.
+  //
+  // The guard is the whole point of listing the overlay states as dependencies: while
+  // any modal is open, or a drawer is being viewed (HomeScreen early-returns the
+  // ViewDrawer there, so this effect must no-op via the `viewState` guard), the
+  // shortcut returns without preventDefault — it never stacks a second modal on top
+  // of one, nor fires behind one. The open action is a stable setState, so no ref is
+  // needed; the listener is rebound only when one of the guard states changes.
+  useEffect(() => {
+    function onDocumentKeyDown(e: KeyboardEvent): void {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'n' || e.key === 'N')) {
+        if (viewState || showCreateModal || showCreditsModal || unlockDrawerId || confirmDeleteId) {
+          return;
+        }
+        e.preventDefault();
+        setShowCreateModal(true);
+      }
+    }
+    document.addEventListener('keydown', onDocumentKeyDown);
+    return () => document.removeEventListener('keydown', onDocumentKeyDown);
+  }, [viewState, showCreateModal, showCreditsModal, unlockDrawerId, confirmDeleteId]);
+
   function renderIcon(iconData: string): React.JSX.Element {
     let colors: string[] = [];
     try {
@@ -370,6 +396,7 @@ if (viewState) {
           <div className="flex gap-2 items-center">
             <button
               onClick={() => setShowCreateModal(true)}
+              aria-keyshortcuts="Control+N Meta+N"
               className="px-3 py-1 text-sm text-white bg-blue-600 rounded hover:bg-blue-700"
             >
               {t('btn.new')}

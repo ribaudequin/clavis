@@ -278,3 +278,34 @@ describe('the export', () => {
     }
   });
 });
+
+// P1.7 — The "New Drawer" keyboard shortcut (Ctrl+N / ⌘N), bound on `document`.
+//
+// The create modal is lazy-loaded, so the positive test waits for the dialog to
+// appear; the negative control gives a lazy mount any chance to happen (a real
+// timer flush) before asserting it did not — otherwise the assertion would pass
+// on a create modal that simply had not resolved yet.
+describe('the New Drawer shortcut', () => {
+  it('opens the create modal on Ctrl+N', async () => {
+    render(<HomeScreen />);
+
+    fireEvent.keyDown(document, { key: 'n', ctrlKey: true });
+
+    expect(await screen.findByRole('dialog', { name: 'New Drawer' })).toBeTruthy();
+  });
+
+  it('does not open the create modal while another modal is open', async () => {
+    render(<HomeScreen />);
+
+    // Open the credits modal first; the shortcut must not stack a second modal on it.
+    fireEvent.click(await screen.findByRole('button', { name: 'Credits & support' }));
+    expect(await screen.findByRole('dialog', { name: 'Credits & support' })).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: 'n', ctrlKey: true });
+
+    // Flush any pending lazy mount, then assert the create dialog never appeared.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('dialog', { name: 'New Drawer' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Credits & support' })).toBeTruthy();
+  });
+});
