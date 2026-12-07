@@ -305,7 +305,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
   // A read-only query, and the answer comes from the same function the unlock path
   // calls, so the countdown the renderer shows and the wait the user actually
   // suffers cannot be two different numbers (the project has already been bitten by
-  // a policy written twice — PLANO-PASSWORD-POLICY, HYG-22).
+  // a policy written twice — HYG-22).
   //
   // The answer is exact, and the reason is worth stating: between this query and the
   // attempt it describes, nothing can move the counter. The only writer is a failed

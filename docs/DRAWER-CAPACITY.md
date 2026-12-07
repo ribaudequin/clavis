@@ -5,7 +5,8 @@ constant in the source; the file-size figures were measured, not estimated.
 
 > ⚠️ **Fixed in code (2026-10-16, commit `d2bdb98` — not `ff4efb7`, which is an orphaned duplicate of the same change).** The save path (`encrypt()` guard + `SaveDrawerSchema`) and the unlock path (`store.ts:333`, via `isCiphertextOverCap` at `store.ts:117`) measure different things — **code points** vs **UTF-8 bytes** — and that mismatch is now **handled rather than open**: non-ASCII text above ~10 MB of UTF-8 is refused at save (`SAV-03`) and reported as `CONTENT_TOO_LARGE` (`SAV-02`: `{ok:false,reason:'content_too_large'}` or `'too_large'`), never as a password problem. Import (`SAV-01`) and all reads (`Block B`) check `stat.size` / ciphertext length. The Zod `.max()` limit remains 10 M code points; the practical ceiling for accented Portuguese stays at ~9.1 M characters.
 >
-> **What is still open is narrower, and it is not a data-loss path any more:** a drawer written *during* the window when the save guard did not exist cannot be opened, because no guard can help bytes already on disk. The app now names that correctly ("too large") instead of blaming the password, and it no longer counts it as a failed password attempt. There is no rescue path in the code. See `TODO.md` SAV-01…SAV-06 and HYG-14.
+> **What is still open is narrower, and it is not a data-loss path any more:** a drawer written *during* the window when the save guard did not exist cannot be opened, because no guard can help bytes already on disk. The app now names that correctly ("too large") instead of blaming the password, and it no longer counts it as a failed password attempt. There is no rescue path in the code. See SAV-01…SAV-06 and HYG-14 in the maintainer's task list, which is kept
+> outside the repository.
 
 ---
 
@@ -218,7 +219,7 @@ and they are indistinguishable to the caller. An oversized drawer is therefore r
 as **"Incorrect password or drawer not found"**, and the attempt increments the rate limiter, so
 retrying with the correct password walks into the lockout. The message is not merely imprecise; it
 actively misdirects. A typed reason instead of `null` is the only thing that can rescue drawers
-already in this state — see SAV-02 in `TODO.md`.
+already in this state — see SAV-02 in the maintainer's task list (kept outside the repository).
 
 Because this guard runs before `decrypt()`, the byte cap inside `decrypt()` (`encryption.ts:169`) is
 **unreachable through the application**. It survives only because `tests/encryption.test.ts` calls

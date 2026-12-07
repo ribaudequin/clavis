@@ -655,7 +655,7 @@ describe('IPC handlers', () => {
   // two numbers that must be one number, and the only way to keep them one
   // number is to keep one owner: the module-private getUnlockDelay, read by the
   // unlock path and by this channel. The project has already been bitten by a
-  // policy written twice (PLANO-PASSWORD-POLICY, HYG-22), so the tests below
+  // policy written twice (HYG-22), so the tests below
   // exist to catch the two ways that can break: the channel answering from its
   // own copy of the ladder, and one of the two readers stopping at the seam.
   describe('get-unlock-delay', () => {

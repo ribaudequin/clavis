@@ -1,4 +1,4 @@
-// B2 (PLANO-E2E-3-SISTEMAS-2026-10-21) — The log has to follow the profile.
+// B2 — The log has to follow the profile.
 //
 // The e2e suite launches the app with `--user-data-dir=<throwaway profile>` and
 // then asks the running app where its log is (`app.getPath('logs')`). Electron's

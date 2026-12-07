@@ -91,8 +91,8 @@ end of this file.
 | CI guard | ✅ `scripts/check-tag-version.sh` + `npm run check:tag` in `quality`; artifact names and SHA-256 verified before publishing |
 | macOS `.dmg` | ✅ renamed `clavis-<version>.dmg`; the first tag run failed on the old unversioned name (run `41101945946`) |
 
-**What comes after 1.0:** the 2 Medium and 20 Low findings in `audits/audit_2026-10-30.md` §5-6, tracked as
-checkboxes in `TODO.md`. The first ones worth taking: the e2e failure artifacts (`REL-05`), the Windows
+**What comes after 1.0:** the 2 Medium and 20 Low findings in `audits/audit_2026-10-30.md` §5-6, tracked in the
+maintainer's task list, which is kept outside the repository. The first ones worth taking: the e2e failure artifacts (`REL-05`), the Windows
 signing decision (`REL-06`) and the `clean` target's `rm -rf` on the Windows matrix (`REL-07`).
 
 ---

@@ -14,8 +14,9 @@
 // executes nowhere is for:
 //
 //   - `Ctrl+N creates drawer` asserted a global shortcut. The only keyboard shortcut in all of
-//     src/ is Ctrl+S in ViewDrawer:103. TODO.md records P1.7 (Ctrl+N, Escape, Enter, Ctrl+S) as
-//     DONE, which is wrong about Ctrl+N. The test is deleted rather than made to pass; the
+//     src/ is Ctrl+S in ViewDrawer:103. The maintainer's task list recorded P1.7 (Ctrl+N, Escape,
+//     Enter, Ctrl+S) as DONE, which was wrong about Ctrl+N at the time — it only shipped in
+//     `v1.3.8`. The test is deleted rather than made to pass; the
 //     Escape and Ctrl+S tests below cover what actually exists.
 //   - Three separate tests "tested" import by clicking the button and asserting the word
 //     "Clavis" was still on screen — which is true before the click, after it, and on a

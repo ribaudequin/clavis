@@ -61,4 +61,4 @@ npm run make       # Build Linux targets (.deb, .AppImage)
 
 ---
 
-*Updated 2026-11-30. See `TODO.md` for what is open, `docs/MILESTONES.md` for the v1.0 gate, and `SECURITY.md` for the security model.*
+*Updated 2026-12-07. See `docs/MILESTONES.md` for what has shipped, `CHANGELOG.md` for the per-release detail, and `SECURITY.md` for the security model. The maintainer's open-item list is kept outside the repository — open an issue to ask about it.*
