@@ -1771,6 +1771,7 @@ DECISÃO 2026-09-26: merge de `test/downgrade-forge-6.4.2` → `main` (fast-forw
   and save, with `KDF_UNAVAILABLE` when the required backend is absent (see HYG-21 above).
 - [x] SEC-02 legacy passwords savable
 - [x] REL-01 atomic writes
+- [x] **PR #13 — vitest 5 upgrade** — **DONE 2026-12-07** (`6377d65`): `vitest` 4.1.11 → 5.1.2, `@vitest/coverage-v8` 4.1.11 → 5.1.2, `@vitest/browser-playwright` 4.1.11 → 5.1.2; `vitest.config.mts` adds `configDefaults.exclude` for v5 compatibility. All gates pass: 616/616 vitest, coverage 83.1/73.34/82.15/84.26 (thresholds 80/70/75/80 ✅), typecheck:all 0, lint 0, build OK, e2e 20/20 against packaged AppImage.
 --- Audit 2026-10-17 — pendentes (pós-SEC-01/02/REL-01) ---
 - [x] SEC-07 — Zod import validation (top-5 #5) — closed 2026-10-19 (schema applied at import/list/unlock)
 - [x] SEC-04 — save proves password before overwrite — closed in the 2026-10-19 SEC-01 session
