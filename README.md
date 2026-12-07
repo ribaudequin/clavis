@@ -13,7 +13,7 @@
 
 ---
 
-**Clavis v1.3.6** — released 2026-12-02 (tag `v1.3.6`, 7 assets including `SHA256SUMS`, [`/releases/latest`](https://github.com/ribaudequin/clavis/releases/latest)). Shipped: **REL-05** — e2e failures now leave a trace + screenshot + HTML report, and the packaging step retries 3× to absorb the transient `jwt:expired` flake — plus four Low items: **ARCH-03/04** (`require()` eliminated, types derived from schema) and **QA-05/06** (vacuous smoke tests removed, `typecheck:test` → `typecheck:all`). Previous: `v1.3.5` (2026-12-01, ARCH-01/02).
+**Clavis v1.3.9** — released 2026-12-07 (tag `v1.3.9`, 7 assets including `SHA256SUMS`, [`/releases/latest`](https://github.com/ribaudequin/clavis/releases/latest)). Shipped: **vitest 5 upgrade** — test framework modernized to v5.1.2 with all gates green (616/616 tests, coverage thresholds met, e2e 20/20). Previous: `v1.3.8` (2026-12-03, every 2026-10-30 audit Low item closed or accepted).
 
 ---
 
