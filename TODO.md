@@ -186,6 +186,13 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
       **DONE 2026-12-02:** QA-05 — deleted `CreditsModal-smoke.test.ts` and `SkeletonLoader-smoke.test.ts` (shape-only, behavioural tests exist); kept `ToastProvider-smoke.test.tsx` (only test covering that module). QA-06 — renamed `typecheck:test` → `typecheck:all` in `package.json`; CI `quality` job now runs `typecheck:all` first (covers renderer + main + shared + tests), then `typecheck` (build config); updated BUILD_MANUAL.md, CONTRIBUTING.md, docs/clavis-ci-cd-setup.md, PR template. Gates: lint 0 · typecheck 0 · typecheck:all 0 · **601/601** (61 files, −2 vacuous tests).
 - [x] `REL-05` e2e has no trace/screenshot on failure; `REL-06` Windows signing is theatre; `REL-07` `rm -rf`
       in `clean` runs on the Windows matrix.
+      - **REL-06 — ACCEPTED 2026-12-03 (owner decision: no funding → stays unsigned).** No code change: the dead
+        `WINDOWS_CERT_FILE`/`WINDOWS_CERT_PASSWORD` env vars were already removed in REL-04, and `SECURITY.md`
+        §"Code signing and notarization" documents the Windows `.exe` as deliberately unsigned (SmartScreen
+        "unknown publisher"). Same accepted-gap class as macOS notarisation and the arm64-only `.dmg`.
+      - **REL-07 — DONE 2026-12-03 (`9e90254`, on `main`, no tag):** `package.json` `clean` now uses
+        `node -e "fs.rmSync(..., { recursive: true, force: true })"` over `out/ release/ release_artifacts dist`
+        (was `rm -rf`, absent on the Windows matrix). Verified `npm run clean` exit 0; lint 0 · typecheck:all 0 · build OK.
       - **REL-05, concrete flake (2026-12-01):** the docs run `46706287930` failed in `e2e (en)` at *Package
         application* with `Response code 618 (jwt:expired)` — `electron-winstaller`'s `select-7z-arch.js`
         downloads 7-Zip from GitHub with a time-limited JWT, and an expired token fails the job with no retry
@@ -193,14 +200,38 @@ e2e **14/14** · `npm audit --omit=dev` **1 high** · `npm audit` **43** (4 crit
         passed too, so the failure is external and transient. The fix is a retry around the packaging step (and
         the trace/screenshot this item already asks for), not a code change.
       - **DONE 2026-12-02:** `playwright.config.ts` — `trace: 'retain-on-failure'`, `screenshot: 'only-on-failure'`, html reporter (`open: 'never'`); `release.yml` — retry loop (3×, 10s) around `npm run package` in both `e2e` and `e2e-cross` jobs (exits 1 after last attempt, does not mask real failures); `Upload test artifacts` step (`if: failure()`) publishes `playwright-report/` + `test-results/` per matrix leg. Gates: lint 0 · typecheck 0 · typecheck:all 0 · 601/601.
-- [ ] `UX-08` row actions lack per-item names + delete dialog does not name the drawer; `UX-09` toast emoji
+- [x] `UX-08` row actions lack per-item names + delete dialog does not name the drawer; `UX-09` toast emoji
       announced; `UX-10` no `prefers-reduced-motion`; `UX-11` "1 caracteres" and `String(pct)`; `UX-12`
       invalid `overscroll-behave-contain`; `UX-13` capacity bar has no `progressbar` semantics; `UX-14` dead
       i18n keys; `UX-15` update badge compares strings; `UX-16` nameless `tabIndex={0}` page root.
-- [ ] `DOC-01` SECURITY.md stale line refs and wrong `content_too_large` reason; `DOC-02` CONTRIBUTING 568/57
+      **DONE 2026-12-03 (`e9f6bb0`, `fb2a9f4`, tag `v1.3.7`):** UX-08 — row export/delete buttons carry
+      `aria-label` with the drawer title; `DeleteConfirmModal` adds `id="delete-confirm-drawer"` to
+      `aria-describedby` when a title is present. UX-09 — toast emoji wrapped in `aria-hidden`. UX-10 —
+      `@media (prefers-reduced-motion: reduce)` in `index.css`. UX-11 — new `tPlural()` (Intl.PluralRules),
+      `label.characters_one`/`_other`, percent via `formatNumber`. UX-12 — `overscroll-contain`. UX-13 —
+      `role="progressbar"` + `aria-valuenow/min/max` + `label.capacity`, inline height/radius → `h-full
+      rounded-full`. UX-14 — `msg.import_overwrite`/`msg.import_too_large` deleted (verified unreferenced).
+      UX-15 — new `src/renderer/utils/semver.ts` (`isNewerVersion`, no dep). UX-16 — root `tabIndex` removed,
+      Ctrl/Cmd+S bound on `document`, Save gains `aria-keyshortcuts`. E2e selectors for the row buttons
+      updated to the new accessible-name prefix. Gates: lint 0 · typecheck 0 · typecheck:all 0 · **614/614**
+      vitest (62 files) · build OK · e2e **19/19** against local AppImage.
+- [x] `DOC-01` SECURITY.md stale line refs and wrong `content_too_large` reason; `DOC-02` CONTRIBUTING 568/57
       vs 573/58, DESIGN 50 % overlays vs 60 % code, stale `scripts/test-functional-local.sh`.
-- [ ] `PERF-01` `toast-vendor` chunk unreachable and `uuid` replaceable by `crypto.randomUUID`; `OBS-01`
+      **DONE 2026-12-03 (working tree, por commitar; inclui a copy "notas encriptadas" em `src/i18n/index.ts`):**
+      DOC-01 — removidas todas as refs `store.ts:NNN` (voláteis; ARCH-01/03/04 moveram código) e passadas a
+      símbolos (`isCiphertextOverCap`/`unlockDrawer`, `atomicWrite`, `ensureDataDir`); enum já lia `too_large`
+      (sem `content_too_large` em contexto de reason). DOC-02 — CONTRIBUTING 601/61 → **614/62 (v1.3.7)**;
+      DESIGN.md `PasswordModal`/`CreateDrawerModal`/`CreditsModal` → `bg-opacity-60` (código usa 60% nos 5 modais);
+      `scripts/test-functional-local.sh` → `out/clavis-linux-x64/clavis` + `npm run test:e2e` (spec morto removido).
+      Gates: lint 0 · typecheck:all 0 · i18n 37/37 · `bash -n` ok. **Junta-se à futura v1.3.8 com os restantes Low.**
+- [x] `PERF-01` `toast-vendor` chunk unreachable and `uuid` replaceable by `crypto.randomUUID`; `OBS-01`
       duplicated store/handler logging.
+      **DONE 2026-12-03 (`3df2060`, on `main`, no tag):** PERF-01 — `store.ts` `uuidv4()` → `crypto.randomUUID()`,
+      dep `uuid` removida (lockfile limpo); `vite.config.mts` `manualChunks` reordenado (`react-hot-toast` antes do
+      check `react`), build passa a emitir `toast-vendor-*.js` (~12 kB) separado do `react-vendor`. OBS-01 —
+      removidos 6 `logger.info` de sucesso duplicados no `ipc-handlers.ts` (listed/created/unlocked/saved/deleted/imported);
+      store é o dono único (promovido "Drawers listed" a info). Gates: lint 0 · typecheck 0 · typecheck:all 0 ·
+      **614/614** · build OK (toast-vendor chunk). **Junta-se à v1.3.8 com DOC-01/02 + copy.**
 
 - [x] **DOC-03 — `README.md` says every release publishes SHA-256 checksums; the workflow only prints them
       to the run log.** **Registered 2026-11-30** from a direct read of both files — found outside the
@@ -1289,6 +1320,7 @@ placeholders and is now 4 real cases driving the real components. **Extended:** 
 `~40 MB` worst case in `importDrawerRaw` was **documented** rather than reduced.
 
 ## Progress
+- **2026-12-03 — `v1.3.8` published; TODOS os Low do audit 2026-10-30 fechados/aceites (tag run `47162927237`, 9/9 green, 7 assets, `/releases/latest` = `v1.3.8`).** Batch: `0b7f6a7` DOC-01/02 + copy `notas encriptadas` · `3df2060` PERF-01 (uuid→`crypto.randomUUID`, `toast-vendor` alcançável) / OBS-01 (logs deduplicados) · `9e90254` REL-07 (`clean` cross-platform) · `d2c973e` P1.7 Ctrl+N · `9877213` fix e2e. **REL-06 aceite** (sem financiamento → Windows unsigned, documentado). Gates: lint 0 · typecheck 0 · typecheck:all 0 · **616/616** · build OK · e2e 20/20 local. **Sem itens do audit em aberto; só PRs Dependabot #13/#11 (ERESOLVE).** Duas lições: (1) `window.keyboard.press(...)` page-level perde-se no Windows sem alvo focado — usar `locator(...).press(...)`; (2) perna macOS arm64 nunca-adquirida (fila) → `release` skip; recuperar com `rerun --failed` ou re-criar tag se o código mudou e não há Release.
 - **2026-12-01 — REL-05 flake registado (não corrigido).** O run de docs `46706287930` falhou no `e2e (en)` com `Response code 618 (jwt:expired)` no passo *Package application* (`electron-winstaller` a descarregar o 7-Zip com JWT expirado); o run seguinte passou e o `e2e (pt)` do mesmo run também. Fica na checklist REL-05 com a evidência: retry no packaging + trace/screenshot, sem mudança de código.
 - **2026-12-01 — `v1.3.5` published (tag run `46703538459`, 9/9 green, 7 assets, `/releases/latest` = `v1.3.5`).** ARCH-01 (`364ab33`) + ARCH-02 (`4531df5`) shipped; the first tag run failed in `quality` on a **new critical advisory** (`cross-spawn` 7.0.6, GHSA-ghv9-86vm-4v8m, transitive via Forge 6.4.2) → `npm audit fix` to 7.1.2 (`fc579e1`), tag re-cut (safe: no Release object existed). Gates: lint 0 · both typechecks 0 · **603/603** · `npm audit --omit=dev` 0 · local `clavis-1.3.5-x64.AppImage` · e2e **19/19** against it. **Owner confirmed visually in airplane mode** that the update-check failure notice appears. **Open:** 2 Medium (REL-05/06/07) + 20 Low.
 - **2026-12-01 — ARCH-01 + ARCH-02 closed; AppImage rebuilt and 19/19 e2e green on it.** `364ab33` extracted

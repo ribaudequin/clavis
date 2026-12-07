@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { defineConfig, configDefaults } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
 
@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react(), svgr()],
   test: {
     include: ['tests/**/*.test.{ts,tsx}'],
-    exclude: ['tests/e2e/**', 'node_modules/**'],
+    exclude: ['tests/e2e/**', 'node_modules/**', ...configDefaults.exclude],
     environment: 'jsdom',
     testTimeout: 30000,
     // QA-03 — Coverage thresholds (floors just below today's measured values:
