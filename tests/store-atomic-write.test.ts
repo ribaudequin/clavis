@@ -50,6 +50,8 @@ function traceIo(livePath: string): IoTrace {
   const realOpen = fs.open.bind(fs);
   const realWriteFile = fs.writeFile.bind(fs);
   const realRename = fs.rename.bind(fs);
+  const realLink = fs.link.bind(fs);
+  const realCopyFile = fs.copyFile.bind(fs);
 
   vi.spyOn(fs, 'open').mockImplementation(async (p, flags, mode) => {
     trace.events.push(`open:${p}:${flags}`);
@@ -75,6 +77,16 @@ function traceIo(livePath: string): IoTrace {
       to: String(to),
       liveExistsAfter: existsSync(livePath),
     });
+  });
+
+  vi.spyOn(fs, 'link').mockImplementation(async (existingPath, newPath) => {
+    await realLink(existingPath, newPath);
+    trace.events.push(`link:${existingPath}->${newPath}`);
+  });
+
+  vi.spyOn(fs, 'copyFile').mockImplementation(async (src, dest) => {
+    await realCopyFile(src, dest);
+    trace.events.push(`copyFile:${src}->${dest}`);
   });
 
   return trace;
@@ -129,18 +141,15 @@ describe('HYG-22 — atomicWrite leaves no window in which the drawer is not a f
     expect(saved).toEqual({ ok: true });
     // A save that performs no rename at all is an in-place write, not an atomic one.
     expect(trace.renames.length).toBeGreaterThanOrEqual(1);
-    // DATA-04 — The rotation rename (live → .bak) moves the live file away briefly,
-    // so `liveExistsAfter` is false for that one rename. This is safe because the
-    // .bak is created in the same rotation, and the final rename (tmp → live)
-    // restores the live path. The old sequence (HYG-22) had no .bak and no
-    // staging file: the live path was absent for the entire duration between the
-    // two renames. With DATA-04, the live path is absent only between the rotation
-    // rename and the final rename, and the .bak covers that window.
-    const rotationRename = trace.renames.find(
-      (r) => r.to === `${livePath}.bak`
+    // HYG-22 + DATA-04 — The live path must exist after every rename. The backup is
+    // hard-linked (or copied) from the live file; it is never renamed away from it.
+    expect(trace.renames.every((r) => r.liveExistsAfter)).toBe(true);
+    expect(trace.renames.some((r) => r.from === livePath)).toBe(false);
+    expect(trace.renames.some((r) => r.to === `${livePath}.bak`)).toBe(false);
+    const backupEvent = trace.events.find(
+      (e) => e === `link:${livePath}->${livePath}.bak` || e === `copyFile:${livePath}->${livePath}.bak`
     );
-    expect(rotationRename).toBeDefined();
-    expect(rotationRename!.liveExistsAfter).toBe(false);
+    expect(backupEvent).toBeDefined();
     // The final rename (tmp → live) must leave the live path present.
     const finalRename = trace.renames.find(
       (r) => r.from.includes('.tmp-') && r.to === livePath
@@ -160,18 +169,15 @@ describe('HYG-22 — atomicWrite leaves no window in which the drawer is not a f
     const livePath = getDrawerFilePath(drawer.id);
     const before = await fs.readFile(livePath, 'utf8');
 
-    // Fails the FIRST rename only, which is the crash window the old two-rename sequence
-    // created. That sequence swallowed this failure and carried on to the second rename.
-    // With DATA-04, the first rename is the rotation step (live → .bak), not the staging
-    // step — so this tests that a failed rotation does not corrupt the live file.
+    // The first rename is the rotation step (.bak.1 → .bak.2). Failing it skips the
+    // rest of the rotation (no .bak is created), but the live file is never moved and
+    // the staging write plus final rename still happen.
     vi.spyOn(fs, 'rename').mockRejectedValueOnce(new Error('EIO: simulated rename failure'));
 
     const saved = await saveDrawer(drawer.id, PASSWORD, 'Atomicidade', 'conteúdo novo');
 
     // The save itself succeeds because the rotation failure is non-fatal (logged and
-    // swallowed), but the test above confirms the live file is intact.
-    // With the new backup logic, the first rename failure means no .bak is created,
-    // but the staging write and final rename still happen.
+    // swallowed), and the live file stays intact.
     expect(saved).toEqual({ ok: true });
     expect(existsSync(livePath)).toBe(true);
     // The live file was replaced (new inode) but the content is valid.
@@ -215,20 +221,20 @@ describe('HYG-22 — atomicWrite leaves no window in which the drawer is not a f
     const tmpPath = trace.writtenPaths[0];
     expect(path.dirname(tmpPath)).toBe(getDrawersPath());
     expect(path.basename(tmpPath)).not.toBe(path.basename(livePath));
-    // DATA-04 — The save now performs the rotation renames first (live → .bak),
-    // then the staging write, then the final rename (tmp → live), then the directory
-    // fsync. We verify the key events are present in the right order.
-    // The staging write happens before the rotation rename in the trace, because
-    // the spy records events after the real operation completes.
+    // DATA-04 — The staging write and its fsync happen first, then the live file is
+    // backed up without moving it (hard link or copy), then the final rename
+    // (tmp → live), then the directory fsync.
     const writeIdx = trace.events.findIndex((e) => e.startsWith(`writeFile:${tmpPath}`));
-    const rotationIdx = trace.events.findIndex((e) => e === `rename:${livePath}->${livePath}.bak`);
+    const backupIdx = trace.events.findIndex(
+      (e) => e === `link:${livePath}->${livePath}.bak` || e === `copyFile:${livePath}->${livePath}.bak`
+    );
     const finalRenameIdx = trace.events.findIndex((e) => e === `rename:${tmpPath}->${livePath}`);
     const dirOpenIdx = trace.events.findIndex((e) => e === `open:${getDrawersPath()}:r`);
     const dirSyncIdx = trace.events.findIndex((e) => e === `sync:${getDrawersPath()}`);
 
     expect(writeIdx).toBeGreaterThanOrEqual(0);
-    expect(rotationIdx).toBeGreaterThan(writeIdx);
-    expect(finalRenameIdx).toBeGreaterThan(rotationIdx);
+    expect(backupIdx).toBeGreaterThan(writeIdx);
+    expect(finalRenameIdx).toBeGreaterThan(backupIdx);
     expect(dirOpenIdx).toBeGreaterThan(finalRenameIdx);
     expect(dirSyncIdx).toBeGreaterThan(dirOpenIdx);
   });

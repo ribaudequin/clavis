@@ -3,8 +3,8 @@
 // The backup chain lives in `atomicWrite` (store.ts) and is exercised through the
 // public store API: `createDrawer` → `saveDrawer` (N times) → inspect the `.bak`
 // files on disk. The auto-recovery lives in `ensureDataDir` and is exercised by
-// deleting the live `.clavis` (simulating the crash window between the two renames)
-// and calling `ensureDataDir` again.
+// deleting the live `.clavis` (simulating a missing live file — the recovery net covers
+// older builds' rotation window and manual deletion) and calling `ensureDataDir` again.
 //
 // `fs/promises` is a real ESM namespace, so vi.spyOn cannot redefine its exports;
 // the mock re-exports the real module as a mutable object (same pattern as
@@ -54,9 +54,9 @@ describe('DATA-04 — three generations of backup', () => {
   it('first save (createDrawer) leaves no .bak — the live file did not exist before', async () => {
     const drawer = await createDrawer('Backup', PASSWORD);
 
-    // createDrawer calls atomicWrite with a new id: the live file does not exist,
-    // so the rotation's `rename(filePath, bak)` fails with ENOENT and no .bak is
-    // created. This is the expected initial state.
+    // createDrawer calls atomicWrite with a new id: the live file does not exist, so
+    // the backup link/copy source fails with ENOENT and no .bak is created. This is
+    // the expected initial state.
     expect(await drawersDirListing()).toEqual([`${drawer.id}.clavis`]);
   });
 
@@ -160,9 +160,9 @@ describe('DATA-04 — three generations of backup', () => {
     const beforeBak1 = await fs.readFile(`${getDrawerFilePath(drawer.id)}.bak.1`, 'utf8');
     const beforeLive = await fs.readFile(getDrawerFilePath(drawer.id), 'utf8');
 
-    // Make the next save fail at the final rename step (tmp → live).
-    // The rotation has already moved the live file to .bak and .bak to .bak.1;
-    // the failure happens before the temp file is renamed into place.
+    // Make the next save fail at the final rename step (tmp → live). By then .bak has
+    // been rotated to .bak.1 and the live file has been linked/copied to .bak without
+    // being moved; the live file must still be at its path when the save fails.
     const originalRename = fs.rename.bind(fs);
     vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
       // Fail only the final rename (tmp → live), not the rotation renames.
@@ -175,10 +175,19 @@ describe('DATA-04 — three generations of backup', () => {
     const result = await saveDrawer(drawer.id, PASSWORD, 'Backup', 'v3');
     expect(result).toEqual({ ok: false, reason: 'write_failed' });
 
-    // The rotation already happened: .bak now holds v2 (was live), .bak.1 holds v1 (was .bak).
+    // The rotation and backup happened without moving the live file: .bak now holds
+    // v2 (the live state), .bak.1 holds v1 (was .bak), and the live .clavis is still v2
+    // at its own path — the drawer did not disappear when the rename failed.
     const afterFiles = await drawersDirListing();
+    expect(afterFiles).toContain(`${drawer.id}.clavis`);
     expect(afterFiles).toContain(`${drawer.id}.clavis.bak`);
     expect(afterFiles).toContain(`${drawer.id}.clavis.bak.1`);
+    expect(await fs.readFile(getDrawerFilePath(drawer.id), 'utf8')).toBe(beforeLive);
+
+    // The drawer at the live path still opens with the pre-failure content.
+    const unlocked = await unlockDrawer(drawer.id, PASSWORD);
+    expect(unlocked.ok).toBe(true);
+    if (unlocked.ok) expect(unlocked.data.content).toBe('v2');
 
     // .bak contains v2 (the state before the failed save).
     const afterBak = await fs.readFile(`${getDrawerFilePath(drawer.id)}.bak`, 'utf8');
@@ -189,7 +198,7 @@ describe('DATA-04 — three generations of backup', () => {
     expect(afterBak1).toBe(beforeBak); // v1 is now in .bak.1
 
     // No temp file left behind.
-    expect(afterFiles).not.toContain(expect.stringContaining('.tmp-'));
+    expect(afterFiles.some((f) => f.includes('.tmp-'))).toBe(false);
   });
 });
 
