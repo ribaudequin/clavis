@@ -525,9 +525,9 @@ and `60` is what the destructive overlay needs to separate the panel from the ap
 
 **Semantics.** Every modal carries `role="dialog"`, `aria-modal="true"` and `aria-labelledby`.
 `aria-describedby` is present where there is body copy (`DeleteConfirmModal`,
-`DiscardChangesModal`) and absent where there is not. Note that `PasswordModal` sets
-`aria-describedby="password-error"` unconditionally while the element with that id only renders
-when there is an error — a dangling reference in the common case.
+`DiscardChangesModal`) and absent where there is not. `PasswordModal` has no dialog-level
+`aria-describedby`; its password input references `password-error` only while the error element
+is rendered, so the reference is never dangling.
 
 **ESC goes to cancel.** In all five modals `onEscape` is the cancel or close handler.
 
@@ -953,7 +953,7 @@ is the evidence the rows that remain are trustworthy.
 | **No dark mode** | — | `tailwind.config.cjs` sets `darkMode: 'class'` and the CSS is structured to allow it, but no `dark:` variant exists anywhere and no theme is defined. Deliberately deferred. Do not infer that adding `dark:` classes will work. |
 | `--border-input` has no dark-mode companion value | `#8a8a8a` is a static hex under `:root`, with no `.dark` or `@media (prefers-color-scheme)` override | Currently inert, because nothing in `src/renderer` uses a `dark:` variant (0 occurrences) — so the light value is the only value that can ever be read. It becomes a live gap the moment either of those two things changes. It also has no `prefers-color-scheme` story, so a user whose OS is dark and whose app is light gets the same 3.45:1 with no adaptation. |
 | `index.html`'s `<meta name="theme-color" content="#ffffff">` | — | Outside the CSS cascade, so it cannot be tokenised. Must be changed by hand. |
-| `PasswordModal`'s `aria-describedby="password-error"` | — | Points at an element that only exists when there is an error. |
+| `PasswordModal`'s `aria-describedby="password-error"` | — | **Fixed 2026-12-17.** The dialog no longer carries `aria-describedby`; the password input references `password-error` only while that element exists (`src/renderer/components/PasswordModal.tsx`), covered by a regression test in `tests/PasswordModal.test.tsx`. |
 
 ---
 
