@@ -24,12 +24,36 @@ on:
 permissions:
   contents: read
 
+# One workflow run at a time per ref. Tags are serialised (cancel-in-progress is
+# false for v* tags) so a duplicate run for the same tag waits instead of racing
+# the first to publish, and a release already in flight is never cancelled.
+# Branch and pull-request runs keep cancelling superseded runs as before.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
 jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Workflow lint: actionlint v1.7.12, pinned by version and archive SHA-256 so
+      # a changed upstream tarball cannot execute code in the quality gate (the same
+      # supply-chain rule as the SHA-pinned actions, REL-04).
+      - name: Lint workflows (actionlint)
+        shell: bash
+        run: |
+          version=1.7.12
+          sha256=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          archive="actionlint_${version}_linux_amd64.tar.gz"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${version}/${archive}" -o "$tmp/$archive"
+          echo "${sha256}  $tmp/$archive" | sha256sum -c -
+          tar -xzf "$tmp/$archive" -C "$tmp" actionlint
+          "$tmp/actionlint"
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7

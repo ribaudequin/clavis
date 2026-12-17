@@ -146,7 +146,7 @@ GITHUB_REF_NAME=v<version> npm run check:tag    # the same guard CI runs
 git push origin v<version>                      # builds all 3 platforms and publishes
 ```
 
-The workflow builds all 3 platforms and publishes 7 assets (`.deb` + `.AppImage` for Linux · Squirrel `Setup.exe` + `.nupkg` + portable `.zip` for Windows · `.dmg` for macOS, renamed `clavis-<version>.dmg` so it can pass the name check · `SHA256SUMS`, the digests of the six binaries) to [GitHub Releases](https://github.com/ribaudequin/clavis/releases). Verify a download against the published list with `sha256sum -c SHA256SUMS`. See `.github/workflows/release.yml` and `BUILD_MANUAL.md`.
+The workflow builds all 3 platforms and publishes 7 assets (`.deb` + `.AppImage` for Linux · Squirrel `Setup.exe` + `.nupkg` + portable `.zip` for Windows · `.dmg` for macOS, renamed `clavis-<version>.dmg` so it can pass the name check · `SHA256SUMS`, the digests of the six binaries) to [GitHub Releases](https://github.com/ribaudequin/clavis/releases). Verify a download against the published list with `sha256sum -c SHA256SUMS`, or verify the whole published release (release exists, six versioned binaries, `SHA256SUMS`, checksums match) with `bash scripts/verify-release.sh [tag]` (`npm run verify:release -- [tag]`). The CI `quality` job also lints the workflows with actionlint. See `.github/workflows/release.yml` and `BUILD_MANUAL.md`.
 
 To confirm a build carries the version its name claims, extract the app's `package.json` rather than trusting the file name:
 

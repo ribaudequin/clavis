@@ -34,6 +34,7 @@
     "typecheck": "tsc --noEmit",
     "typecheck:all": "tsc -p tsconfig.test.json",
     "check:tag": "bash scripts/check-tag-version.sh",
+    "verify:release": "bash scripts/verify-release.sh",
     "memory:snapshot": "bash scripts/snapshot-memory.sh",
     "flatpak-make": "flatpak-builder --repo=repo build-dir flatpak/com.github.marcelosalvador.Clavis.yaml"
   },
