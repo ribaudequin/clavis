@@ -190,7 +190,7 @@ function HomeScreen(): React.JSX.Element {
     return (
       <div className="grid grid-cols-3 grid-rows-3 w-8 h-8 gap-0.5">
         {colors.map((color, i) => (
-          <div key={i} className="w-2 h-2 rounded-sm" style={{ backgroundColor: color }} />
+          <div key={i} className="w-2 h-2 rounded-xs" style={{ backgroundColor: color }} />
         ))}
       </div>
     );
@@ -391,7 +391,7 @@ if (viewState) {
 
   return (
     <div className="min-h-screen bg-gray-50">
-       <header className="bg-white border-b px-6 py-4 flex justify-between items-center cursor-default">
+       <header className="bg-white border-b border-gray-200 px-6 py-4 flex justify-between items-center cursor-default">
          <h1 className="text-xl font-semibold text-gray-800">Clavis</h1>
           <div className="flex gap-2 items-center">
             <button
@@ -439,7 +439,7 @@ if (viewState) {
            {drawers.map((drawer) => (
              <li
                key={drawer.id}
-               className="flex items-center gap-3 p-3 bg-white rounded-lg shadow-sm hover:bg-gray-50"
+               className="flex items-center gap-3 p-3 bg-white rounded-lg shadow-xs hover:bg-gray-50"
              >
                <button
                  type="button"

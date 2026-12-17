@@ -3,10 +3,10 @@ import { t } from '../../i18n';
 
 export function SkeletonCard(): React.JSX.Element {
   return (
-    <div className="animate-pulse flex items-center gap-3 p-3 bg-white rounded-lg shadow-sm" aria-hidden="true">
+    <div className="animate-pulse flex items-center gap-3 p-3 bg-white rounded-lg shadow-xs" aria-hidden="true">
       <div className="w-8 h-8 bg-gray-200 rounded grid grid-cols-3 grid-rows-3 gap-0.5">
         {Array.from({ length: 9 }).map((_, i) => (
-          <div key={i} className="w-2 h-2 bg-gray-300 rounded-sm" />
+          <div key={i} className="w-2 h-2 bg-gray-300 rounded-xs" />
         ))}
       </div>
       <div className="flex-1 space-y-1">
