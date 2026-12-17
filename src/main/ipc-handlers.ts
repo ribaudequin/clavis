@@ -104,17 +104,13 @@ const unlockQueues = new Map<string, Promise<void>>();
 
 async function withUnlockQueue<T>(id: string, op: () => Promise<T>): Promise<T> {
   const previous = unlockQueues.get(id) ?? Promise.resolve();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const tail = previous.then(() => gate);
+  const run = previous.then(op);
+  // The next caller waits for `run` to settle, including a rejection.
+  const tail = run.then(() => {}, () => {});
   unlockQueues.set(id, tail);
   try {
-    await previous;
-    return await op();
+    return await run;
   } finally {
-    release();
     if (unlockQueues.get(id) === tail) unlockQueues.delete(id);
   }
 }
