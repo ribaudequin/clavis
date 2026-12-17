@@ -582,6 +582,7 @@ describe('IPC handlers', () => {
     const PASSWORD_ID = '123e4567-e89b-12d3-a456-426614174050';
     const SIZE_ID = '123e4567-e89b-12d3-a456-426614174051';
     const CORRUPT_ID = '123e4567-e89b-12d3-a456-426614174052';
+    const CONCURRENT_ID = '123e4567-e89b-12d3-a456-426614174053';
 
     beforeEach(() => {
       vi.useFakeTimers();
@@ -607,6 +608,41 @@ describe('IPC handlers', () => {
       expect(locked.settled()).toBe(false);
       await vi.advanceTimersByTimeAsync(1_000);
       expect(locked.settled()).toBe(true);
+    });
+
+    it('serialises concurrent attempts so the second cannot skip the delay the first unlocks', async () => {
+      const handler = getHandler(CHANNELS.UNLOCK_DRAWER);
+      vi.mocked(store.unlockDrawer).mockResolvedValue({ ok: false, reason: 'wrong_password' });
+
+      // Two failures bring the counter to 2; the third failure arms the 1s delay.
+      for (let i = 0; i < 2; i++) {
+        const done = watch(handler({}, CONCURRENT_ID, 'wrong-password'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(done.settled()).toBe(true);
+      }
+      expect(store.unlockDrawer).toHaveBeenCalledTimes(2);
+
+      // Third and fourth overlap: the third is still deriving when the fourth arrives.
+      // Before the per-id queue both read count = 2 and ran together; now the fourth
+      // waits for the third to fail and then serves the 1s delay.
+      let releaseThird!: (value: { ok: false; reason: 'wrong_password' }) => void;
+      vi.mocked(store.unlockDrawer).mockImplementationOnce(
+        () => new Promise((resolve) => { releaseThird = resolve; })
+      );
+      const third = handler({}, CONCURRENT_ID, 'wrong-password');
+      const fourth = watch(handler({}, CONCURRENT_ID, 'wrong-password'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.unlockDrawer).toHaveBeenCalledTimes(3);
+
+      releaseThird({ ok: false, reason: 'wrong_password' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fourth.settled()).toBe(false);
+      expect(store.unlockDrawer).toHaveBeenCalledTimes(3);
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(fourth.settled()).toBe(true);
+      expect(store.unlockDrawer).toHaveBeenCalledTimes(4);
+      await third;
     });
 
     it('never counts a non-password failure against the limiter', async () => {
@@ -1515,13 +1551,16 @@ describe('IPC handlers', () => {
       expect((await settled).ok).toBe(false);
     });
 
-    it('returns null on a non-2xx status without parsing the body', async () => {
-      stubHttps({ statusCode: 403, body: '{"message":"API rate limit exceeded"}' });
+    it('returns null on a non-2xx status without parsing the body and closes the response', async () => {
+      const stub = stubHttps({ statusCode: 403, body: '{"message":"API rate limit exceeded"}' });
 
       const handler = getHandler(CHANNELS.CHECK_UPDATE);
       const result = await handler({});
 
       expect(result.ok).toBe(false);
+      // The timeout is cleared when the promise settles, so the response body must be
+      // destroyed instead of being left attached to an open socket.
+      expect(stub.responseDestroy).toHaveBeenCalledOnce();
     });
 
     it('returns null on a 5xx status', async () => {
@@ -1617,6 +1656,8 @@ describe('IPC handlers', () => {
 
       expect(result.ok).toBe(false);
       expect(stub.urls).toEqual(['https://api.github.com/repos/ribaudequin/clavis/releases/latest']);
+      // The refused redirect's body is not drained for reuse or left open: it is closed.
+      expect(stub.responseDestroy).toHaveBeenCalledOnce();
     });
 
     it('refuses a sixth redirect rather than following a loop', async () => {
