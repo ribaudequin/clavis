@@ -13,7 +13,7 @@
 
 ---
 
-**Clavis v1.3.9** — released 2026-12-07 (tag `v1.3.9`, 7 assets including `SHA256SUMS`, [`/releases/latest`](https://github.com/ribaudequin/clavis/releases/latest)). Shipped: **vitest 5 upgrade** — test framework modernized to v5.1.2 with all gates green (616/616 tests, coverage thresholds met, e2e 20/20). Previous: `v1.3.8` (2026-12-03, every 2026-10-30 audit Low item closed or accepted).
+**Clavis v1.3.10** — released 2026-12-17 (tag `v1.3.10`, 7 assets including `SHA256SUMS`, [`/releases/latest`](https://github.com/ribaudequin/clavis/releases/latest)). Shipped: **Tailwind CSS v4**, bundled **JetBrains Mono** for drawer content, unlock/backup/update-check fixes, and release hardening (`verify:release`, actionlint, tag concurrency). Previous: `v1.3.9` (2026-12-07, vitest 5 upgrade).
 
 ---
 

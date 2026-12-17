@@ -1,5 +1,36 @@
 # Changelog — Clavis
 
+## v1.3.10 (2026-12-17)
+
+### Added
+
+- **Bundled JetBrains Mono for drawer content (PR #23).** The drawer textarea now uses JetBrains Mono (OFL 1.1), shipped in the renderer assets and loaded through `@font-face` with no network request, so PINs, codes and IBANs align. The interface keeps the system font stack; `DESIGN.md` documents the exception.
+- **Release verification script (`scripts/verify-release.sh`, `npm run verify:release`).** Verifies a published tag: the release exists and is not a draft, it has the six versioned binaries plus `SHA256SUMS`, and every checksum matches the downloaded asset.
+
+### Changed
+
+- **Tailwind CSS v4 migration.** Replaces Dependabot PR #20, which only bumped the package. Adds `@tailwindcss/postcss`, moves `postcss.config.cjs` to it, switches `index.css` to `@import "tailwindcss"` + `@config`, replaces removed or renamed v3 classes (`bg-opacity-60` → `bg-black/60`, `flex-shrink-0` → `shrink-0`, `bg-gradient-to-br` → `bg-linear-to-br`, `shadow-sm` → `shadow-xs`, `rounded-sm` → `rounded-xs`), and sets explicit `border-gray-200` on headers and footers (v4 defaults to `currentColor`).
+- **Release workflow hardening.** actionlint v1.7.12 (pinned by version and archive SHA-256) now lints the workflows in the `quality` job. A workflow-level `concurrency` rule keyed on workflow + ref serialises `v*` tag runs without cancelling them, while branch and pull-request runs cancel superseded runs.
+- **Dependencies bumped.** `actions/setup-node` 7.2.0, `postcss` 8.5.35, `autoprefixer` 10.7.1, `@playwright/test` 1.66.0, `react` and `react-dom` 19.3.1, `@types/react` 19.3.4, `@types/react-dom` 19.3.0.
+- **Internal task and plan files untracked.** `TODO.md` and the dated `PLANO-*.md` plans are local-only and ignored; docs and code comments now point at durable item ids. The stray empty `=4.8.4` file from the vitest upgrade was removed.
+- **Main-process context menu follows the app locale (PR #24).** Labels come from the active locale instead of hardcoded English, and the pt-PT validation message says "dados" instead of "data".
+
+### Fixed
+
+- **Missing KDF backend reported correctly (SEC-01).** Unlocking an `argon2id` drawer on a build without `argon2` now returns `kdf_backend_unavailable` instead of `wrong_password`; the attempt is not counted against the rate limit.
+- **Backup rotation keeps the live file in place.** Rotation links or copies the live drawer file instead of renaming it away, so a failed save or crash can never leave the drawer path empty.
+- **Concurrent unlock attempts are serialised.** A second unlock attempt on the same drawer waits for the previous one before reading the rate-limit delay, so concurrent attempts cannot bypass the lockout together.
+- **Update-check responses are always closed.** Non-2xx and refused-redirect response streams are destroyed and carry an error listener.
+- **Password dialog accessibility (PR #24).** `aria-describedby` now points at the error element only while that element is rendered; a regression test checks every id reference resolves.
+- **Whitespace passphrases and list refresh (PR #24).** The unlock modal allows a passphrase of spaces when the policy accepts it, and list refreshes update drawers in place instead of flashing the skeleton after create, delete, import or back.
+- **Unsaved-changes dialog layout (PR #23).** The dialog buttons stay on one line.
+- **Documentation.** `DESIGN.md` marks the reduced-motion known gap as fixed.
+
+### Quality
+
+- Local gates: 624/624 vitest (63 files), coverage 83.38/73.65/82.22/84.57 (thresholds 80/70/75/80), lint 0, `typecheck` 0, `typecheck:all` 0, `npm audit --omit=dev` 0 vulnerabilities, `npm run build` OK, tag/version guard OK.
+- PR CI will run the Linux e2e suite in both locales; the Windows/macOS legs and artifact checks run on the tag.
+
 ## v1.3.9 (2026-12-07)
 
 ### Changed (maintenance)
