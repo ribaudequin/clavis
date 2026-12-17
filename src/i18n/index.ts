@@ -123,7 +123,7 @@ export const translations: Record<string, TranslationDict> = {
     'error.file_not_found': 'Não foi possível encontrar a gaveta.',
     'error.invalid_json': 'O ficheiro não é uma gaveta Clavis válida.',
     'error.wrong_password': 'Palavra-passe incorreta.',
-    'error.validation_error': 'A data introduzida não é válida.',
+    'error.validation_error': 'Os dados introduzidos não são válidos.',
     'error.content_too_large': 'Esta gaveta é demasiado grande para a aplicação abrir ou guardar.',
     'error.content_too_long': 'O texto tem demasiados caracteres para ser guardado.',
     'error.kdf_unavailable': 'Esta gaveta usa Argon2, que não está incluído nesta versão da aplicação.',
