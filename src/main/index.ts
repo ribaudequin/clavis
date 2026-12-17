@@ -7,6 +7,7 @@ import { observeDownloads } from './downloads.js';
 import { logger, initializeLogger } from './logger.js';
 import { acquireSingleInstanceLock } from './single-instance.js';
 import { windowOptions, windowLoadTarget } from './window-options.js';
+import { contextMenuLabels } from './context-menu-labels.js';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -135,12 +136,13 @@ function createWindow(): void {
 
   // Context menu (cut/copy/paste) — global for all text inputs
   mainWindow.webContents.on('context-menu', (event, params) => {
+    const labels = contextMenuLabels(app.getLocale());
     const menu = Menu.buildFromTemplate([
-      { role: 'cut', label: 'Cut', enabled: params.editFlags.canCut },
-      { role: 'copy', label: 'Copy', enabled: params.editFlags.canCopy },
-      { role: 'paste', label: 'Paste', enabled: params.editFlags.canPaste },
+      { role: 'cut', label: labels.cut, enabled: params.editFlags.canCut },
+      { role: 'copy', label: labels.copy, enabled: params.editFlags.canCopy },
+      { role: 'paste', label: labels.paste, enabled: params.editFlags.canPaste },
       { type: 'separator' },
-      { role: 'selectAll', label: 'Select All', enabled: params.editFlags.canSelectAll },
+      { role: 'selectAll', label: labels.selectAll, enabled: params.editFlags.canSelectAll },
     ]);
     const win = mainWindow;
     if (win) {
