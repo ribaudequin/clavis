@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor, within, act } from '@testing-library/react';
 import HomeScreen from '../src/renderer/pages/HomeScreen';
 import { DrawerListItem, Result, EncryptedDrawer, DownloadResult } from '../src/shared/types';
 
@@ -73,6 +73,35 @@ describe('HomeScreen', () => {
   it('shows skeleton loader initially', () => {
     render(<HomeScreen />);
     expect(screen.getByText('New Drawer')).toBeTruthy();
+  });
+
+  it('does not flash the skeleton when reloading the list after a delete', async () => {
+    mockDrawers = [{ id: '123e4567-e89b-12d3-a456-426614174000', title: 'Banco Central', iconData: '[]' }];
+    render(<HomeScreen />);
+    expect(await screen.findByText('Banco Central')).toBeTruthy();
+    expect(screen.queryByRole('status', { name: 'Loading drawers' })).toBeNull();
+
+    // Keep the refresh that follows the delete pending, so the list is on screen in
+    // the middle of a reload.
+    let releaseReload: (() => void) | undefined;
+    window.electronAPI.listDrawers = () =>
+      new Promise((resolve) => {
+        releaseReload = () => resolve({ ok: true, data: [] });
+      });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete — Banco Central' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(releaseReload).toBeDefined());
+
+    expect(screen.queryByRole('status', { name: 'Loading drawers' })).toBeNull();
+    expect(screen.getByText('Banco Central')).toBeTruthy();
+
+    await act(async () => {
+      releaseReload?.();
+    });
+    await waitFor(() => expect(screen.queryByText('Banco Central')).toBeNull());
   });
 });
 

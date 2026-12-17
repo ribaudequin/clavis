@@ -90,8 +90,11 @@ function HomeScreen(): React.JSX.Element {
     });
   }
 
-  async function loadDrawers(): Promise<void> {
-    setLoadingDrawers(true);
+  // `showSkeleton` is only for the first mount. Refreshes after create, delete,
+  // import and back-navigation update the list in place; flipping the flag there made
+  // the skeleton flash over a list the user was already looking at.
+  async function loadDrawers(showSkeleton = false): Promise<void> {
+    if (showSkeleton) setLoadingDrawers(true);
     try {
       const result = await api().listDrawers();
       if (!result.ok) {
@@ -103,12 +106,12 @@ function HomeScreen(): React.JSX.Element {
     } catch {
       toast.error(t('msg.error_load_drawers'));
     } finally {
-      setLoadingDrawers(false);
+      if (showSkeleton) setLoadingDrawers(false);
     }
   }
 
   useEffect(() => {
-    reportFailure(loadDrawers(), t('msg.error_load_drawers'));
+    reportFailure(loadDrawers(true), t('msg.error_load_drawers'));
   }, []);
 
   // HYG-24 — The one push the app has: the main process tells us how the export

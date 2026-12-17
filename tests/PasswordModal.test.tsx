@@ -40,6 +40,27 @@ describe('PasswordModal', () => {
     expect(onSubmit).toHaveBeenCalledWith('secret');
   });
 
+  it('does not submit an empty password', async () => {
+    const onSubmit = vi.fn(async () => {});
+    render(<PasswordModal drawerId={DRAWER_ID} drawerTitle="Test" onClose={() => {}} onSubmit={onSubmit} error={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /open|abrir/i }));
+    await act(async () => {});
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('submits a whitespace-only passphrase instead of silently ignoring it', async () => {
+    // The password policy accepts 20+ characters, spaces included, so trimming here
+    // refused to submit a password the create gate had accepted.
+    const onSubmit = vi.fn(async () => {});
+    render(<PasswordModal drawerId={DRAWER_ID} drawerTitle="Test" onClose={() => {}} onSubmit={onSubmit} error={null} />);
+    const input = screen.getByPlaceholderText(/password/i) as HTMLInputElement;
+    const passphrase = ' '.repeat(20);
+    fireEvent.change(input, { target: { value: passphrase } });
+    fireEvent.click(screen.getByRole('button', { name: /open|abrir/i }));
+    await act(async () => {});
+    expect(onSubmit).toHaveBeenCalledWith(passphrase);
+  });
+
   it('calls onClose when cancel clicked', () => {
     const onClose = vi.fn();
     render(<PasswordModal drawerId={DRAWER_ID} drawerTitle="Test" onClose={onClose} onSubmit={async () => {}} error={null} />);
