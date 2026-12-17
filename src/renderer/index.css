@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../../tailwind.config.cjs";
 
 /* Design tokens: single source of truth for colours used outside Tailwind utilities
    (inline style objects in react-hot-toast and the password-strength meter). */

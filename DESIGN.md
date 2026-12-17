@@ -265,7 +265,7 @@ from both. So the indicator needs two parts:
 - **A local ring on the button face.** `CreditsModal`'s close button uses an *inset* white ring:
 
   ```
-  focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white focus-visible:ring-opacity-100
+  focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white
   ```
 
   White against the `blue-600` face is **5.17:1**.
@@ -278,7 +278,7 @@ focus indicator, audit it against the element it marks, not the space around it.
 
 ### Ring opacity — a correction worth keeping
 
-**Tailwind's bare ring colour is not 50% opacity.** tailwindcss 3.4.19 emits, for `ring-blue-500`:
+**Tailwind's bare ring colour is not 50% opacity.** tailwindcss 3.4.19 emitted, for `ring-blue-500`:
 
 ```
 .ring-blue-500 {
@@ -291,6 +291,10 @@ The `0.5` in the JS config's `ringOpacity.DEFAULT` never becomes the CSS fallbac
 fallback is `1`. An audit that assumed 50% will produce a wrong number for every ring in the app.
 The 1.19:1 figure that briefly circulated was an artefact of exactly that assumption; the real
 defect was the `ring-offset`, above.
+
+Tailwind v4 (since the 2026-12-17 migration) no longer emits `--tw-ring-opacity`; a ring colour
+such as `ring-white` compiles to `--tw-ring-color: var(--color-white)`, always fully opaque.
+Opacity is expressed with a slash, e.g. `ring-blue-500/50`.
 
 ---
 
@@ -321,7 +325,7 @@ The app uses Tailwind's 4px base scale directly. There is no project spacing sca
 - **Radii:** `rounded` (inputs), `rounded-lg` (buttons, panels), `rounded-xl` (cards, the update
   button), `rounded-2xl` (the credits panel). Match the neighbouring element rather than
   introducing a new radius.
-- **Elevation:** `shadow-sm` (skeleton cards), `shadow-lg`, `shadow-xl` (dialog panels),
+- **Elevation:** `shadow-xs` (skeleton cards; was `shadow-sm` in v3, renamed by the v4 scale), `shadow-lg`, `shadow-xl` (dialog panels),
   `shadow-2xl` (the credits panel), plus the toast's own
   `0 10px 25px rgba(0,0,0,0.15)` box-shadow, which is a `style` value and so cannot be a utility.
 - **Motion:** `transition-colors` on interactive elements; `transition-all` on the update button.
@@ -501,13 +505,13 @@ is not uniform, and this is drift rather than intent:
 
 | Modal | Overlay classes (the part that differs) |
 |---|---|
-| `DeleteConfirmModal` | `bg-black bg-opacity-60` |
-| `DiscardChangesModal` | `bg-black bg-opacity-60` |
-| `PasswordModal` | `bg-black bg-opacity-60` |
-| `CreateDrawerModal` | `bg-black bg-opacity-60` |
-| `CreditsModal` | `bg-black bg-opacity-60 flex items-center justify-center z-50 animate-in fade-in duration-200` |
+| `DeleteConfirmModal` | `bg-black/60` |
+| `DiscardChangesModal` | `bg-black/60` |
+| `PasswordModal` | `bg-black/60` |
+| `CreateDrawerModal` | `bg-black/60` |
+| `CreditsModal` | `bg-black/60 flex items-center justify-center z-50 animate-in fade-in duration-200` |
 
-For a new modal use `bg-black bg-opacity-60`; it is the value the two confirmation dialogs use,
+For a new modal use `bg-black/60`; it is the value the two confirmation dialogs use,
 and `60` is what the destructive overlay needs to separate the panel from the app behind it.
 
 **Semantics.** Every modal carries `role="dialog"`, `aria-modal="true"` and `aria-labelledby`.
@@ -752,7 +756,7 @@ the toast also has a drop shadow and text at 9:1 or better. They are not require
 
 ### Loading states
 
-`SkeletonCard` in `SkeletonLoader.tsx` is a `bg-white rounded-lg shadow-sm` block of
+`SkeletonCard` in `SkeletonLoader.tsx` is a `bg-white rounded-lg shadow-xs` block of
 `bg-gray-200`/`bg-gray-300` bars under `animate-pulse`. The wrapper is
 `role="status" aria-label={t('label.loading_drawers')}`. These are placeholders, not content, so
 they are outside the contrast requirement.

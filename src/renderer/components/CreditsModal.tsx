@@ -120,7 +120,7 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
 
   return (
     <div
-      className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 animate-in fade-in duration-200"
+      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 animate-in fade-in duration-200"
       onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"
@@ -132,7 +132,7 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
       >
         <div className="relative p-6 pb-2">
           <div className="flex items-start gap-3 mb-5">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5" style={{ backgroundColor: 'var(--heart-surface)' }}>
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5" style={{ backgroundColor: 'var(--heart-surface)' }}>
               <HeartIcon className="w-5 h-5" style={{ color: 'var(--heart-on-surface)' }} aria-hidden="true" />
             </div>
             <h2 id="credits-title" className="text-xl font-bold text-gray-900 text-pretty leading-tight">
@@ -153,9 +153,9 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
         </div>
 
         <div className="px-6 pb-2 space-y-3">
-          <section className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-4">
+          <section className="bg-linear-to-br from-blue-50 to-indigo-50 rounded-xl p-4">
             <div className="flex items-center gap-2 mb-2">
-              <ClavisIcon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+              <ClavisIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-blue-800 uppercase tracking-wide">{t('label.about')}</h3>
             </div>
             <p className="text-sm font-semibold text-gray-900 leading-relaxed">
@@ -191,7 +191,7 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
             </div>
             <ul className="space-y-2">
               <li className="flex items-center justify-center gap-2">
-                <BanduaIcon className="w-8 h-8 flex-shrink-0" aria-hidden="true" />
+                <BanduaIcon className="w-8 h-8 shrink-0" aria-hidden="true" />
                 <span className="text-sm text-gray-700 text-pretty">{t('about.studio')}</span>
               </li>
               <li className="flex items-center justify-center gap-4">
@@ -201,7 +201,7 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
                   rel="noopener noreferrer"
                   className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"
                 >
-                  <XIcon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                  <XIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
                   @banduastudio
                 </a>
                 <a
@@ -210,7 +210,7 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
                   rel="noopener noreferrer"
                   className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors"
                 >
-                  <LinkedInIcon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                  <LinkedInIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
                   LinkedIn
                 </a>
               </li>
@@ -219,7 +219,7 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
 
           <section className="bg-amber-50/60 rounded-xl p-4 border border-amber-100">
             <div className="flex items-center gap-2 mb-3">
-              <span className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--heart-surface)' }}>
+              <span className="w-6 h-6 rounded-md flex items-center justify-center shrink-0" style={{ backgroundColor: 'var(--heart-surface)' }}>
                 <HeartIcon className="w-4 h-4" style={{ color: 'var(--heart-on-surface)' }} aria-hidden="true" />
               </span>
               <h3 className="text-sm font-semibold text-amber-800 uppercase tracking-wide">{t('label.support_project')}</h3>
@@ -234,7 +234,7 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
                 rel="noopener noreferrer"
                 className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white text-sm font-medium rounded-lg transition-colors"
               >
-                <KoFiIcon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                <KoFiIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
                 Ko-fi
               </a>
               <a
@@ -243,7 +243,7 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
                 rel="noopener noreferrer"
                 className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white text-sm font-medium rounded-lg transition-colors"
               >
-                <PatreonIcon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                <PatreonIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
                 Patreon
               </a>
             </div>
@@ -252,12 +252,12 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
               <p className="text-sm font-medium text-gray-800 mb-2">{t('label.cryptocurrency')} <span className="font-normal text-gray-600">{t('msg.crypto_network_hint')}</span></p>
               <ul className="space-y-2">
                 <li className="flex items-center gap-1">
-                  <span className="text-sm font-medium text-gray-700 w-8 flex-shrink-0">ETH:</span>
+                  <span className="text-sm font-medium text-gray-700 w-8 shrink-0">ETH:</span>
                   <code className="bg-gray-100 px-2 py-1 rounded text-xs break-all flex-1" translate="no">0x466f0c3ee495a3dc851fafa5c4720ab2fdcd4af4</code>
                   <CopyButton text="0x466f0c3ee495a3dc851fafa5c4720ab2fdcd4af4" />
                 </li>
                 <li className="flex items-center gap-1">
-                  <span className="text-sm font-medium text-gray-700 w-8 flex-shrink-0">SOL:</span>
+                  <span className="text-sm font-medium text-gray-700 w-8 shrink-0">SOL:</span>
                   <code className="bg-gray-100 px-2 py-1 rounded text-xs break-all flex-1" translate="no">Hnw5z47sk1hS6FsnCLfgX8pZhDryQVnZpzWJjSSRV5Nf</code>
                   <CopyButton text="Hnw5z47sk1hS6FsnCLfgX8pZhDryQVnZpzWJjSSRV5Nf" />
                 </li>
@@ -299,7 +299,7 @@ function CreditsModal({ isOpen, onClose }: CreditsModalProps): React.JSX.Element
         <div className="px-6 pb-6 pt-2 flex justify-end">
           <button
             onClick={onClose}
-            className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white focus-visible:ring-opacity-100 transition-colors"
+            className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white transition-colors"
           >
             {t('btn.close')}
           </button>
