@@ -1,6 +1,21 @@
 @import "tailwindcss";
 @config "../../tailwind.config.cjs";
 
+/* Drawer content uses JetBrains Mono, the Bandua Studio monospace typeface, so PINs,
+   codes and IBANs read and align cleanly. Bundled locally (OFL 1.1, licence beside the
+   font); the interface keeps the system font stack. See DESIGN.md, Typography. */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/JetBrainsMono-Regular.woff2') format('woff2');
+}
+
+.font-drawer-content {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
 /* Design tokens: single source of truth for colours used outside Tailwind utilities
    (inline style objects in react-hot-toast and the password-strength meter). */
 :root {

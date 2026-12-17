@@ -300,8 +300,16 @@ Opacity is expressed with a slash, e.g. `ring-blue-500/50`.
 
 ## Typography
 
-There is no custom font stack and no type scale of our own. Everything uses Tailwind's defaults,
-and the app stays inside four sizes.
+The interface keeps Tailwind's default system font stack — no custom UI font. There is no type
+scale of our own, and the app stays inside four sizes.
+
+**One exception — drawer content.** The `#drawer-content-textarea` field uses **JetBrains Mono**
+(the Bandua Studio monospace typeface, SIL Open Font License 1.1) through `.font-drawer-content`
+in `src/renderer/index.css`, so PINs, codes and IBANs read and align cleanly. The font is bundled
+locally in `src/renderer/assets/fonts/JetBrainsMono-Regular.woff2` (`OFL.txt` sits beside it) and
+loaded with `@font-face`; the app never fetches a font over the network. Everything else —
+headings, buttons, body copy, modals, credits — keeps the system stack. The fallback after
+JetBrains Mono is the system monospace stack.
 
 | Token | Used for |
 |---|---|

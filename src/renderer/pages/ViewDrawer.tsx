@@ -186,7 +186,7 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
           onChange={(e) => setContent(e.target.value)}
           disabled={saving || deleting}
           placeholder={t('label.content')}
-          className="flex-1 w-full border border-input rounded px-3 py-2 text-sm bg-white resize-none min-h-[300px] disabled:opacity-50"
+          className="flex-1 w-full border border-input rounded px-3 py-2 text-sm bg-white resize-none min-h-[300px] disabled:opacity-50 font-drawer-content"
         />
         <div className="mt-2 flex items-center gap-3 text-xs text-gray-500">
           {/* Characters are a count, not a limit. The code-point ceiling can never be the one
