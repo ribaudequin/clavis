@@ -186,7 +186,6 @@ function PasswordModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="password-modal-title"
-      aria-describedby="password-error"
     >
       <div className="bg-white rounded-lg p-6 w-80">
         <h2 id="password-modal-title" className="text-lg font-semibold mb-4">

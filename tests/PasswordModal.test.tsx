@@ -81,6 +81,32 @@ describe('PasswordModal', () => {
     expect(screen.getByText('Wrong password')).toBeTruthy();
   });
 
+  it('never points aria-describedby at a missing error element', () => {
+    const { rerender } = render(
+      <PasswordModal drawerId={DRAWER_ID} drawerTitle="Test" onClose={() => {}} onSubmit={async () => {}} error={null} />
+    );
+    const dialog = screen.getByRole('dialog');
+    const input = screen.getByPlaceholderText(/password/i);
+
+    // The dialog has no body copy and must not reference the error element that only
+    // exists after a failed attempt; the input references it only when it exists.
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false);
+    expect(input.hasAttribute('aria-describedby')).toBe(false);
+    for (const element of Array.from(dialog.querySelectorAll('[aria-describedby]'))) {
+      for (const id of element.getAttribute('aria-describedby')!.split(/\s+/)) {
+        expect(document.getElementById(id), `dangling idref: ${id}`).not.toBeNull();
+      }
+    }
+
+    rerender(
+      <PasswordModal drawerId={DRAWER_ID} drawerTitle="Test" onClose={() => {}} onSubmit={async () => {}} error="Wrong password" />
+    );
+
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false);
+    expect(input.getAttribute('aria-describedby')).toBe('password-error');
+    expect(document.getElementById('password-error')?.textContent).toBe('Wrong password');
+  });
+
   it('survives a rejected onSubmit and re-enables the form, without an unhandled rejection', async () => {
     // A2-deferred — the handler used to be `try { … } finally { … }`. A rejection from
     // `onSubmit` therefore escaped the submit handler that React cannot await, became a
