@@ -154,7 +154,10 @@ function PasswordModal({
     // The guard against a second attempt is this line, not the button's
     // `disabled`: the button can be pressed by a keyboard before React has
     // applied the loading state.
-    if (isLoading || password.trim() === '') return;
+    // Only the empty string is blocked: the password policy accepts a passphrase of
+    // 20+ characters, spaces included, so trimming here would silently refuse a
+    // password the create gate accepted.
+    if (isLoading || password === '') return;
     attemptedRef.current = true;
     // The waiting state goes up first, so it is visible while the delay is
     // being asked for and while the main process serves it.
