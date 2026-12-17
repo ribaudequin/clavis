@@ -31,7 +31,7 @@ export default function DiscardChangesModal({ onSaveAndLeave, onDiscard, onCance
       aria-labelledby="discard-title"
       aria-describedby="discard-desc"
     >
-      <div className="bg-white border border-gray-300 rounded-lg p-6 w-96 shadow-xl">
+      <div className="bg-white border border-gray-300 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
         <h2 id="discard-title" className="text-lg font-bold text-gray-800 text-center mb-2">
           {t('msg.unsaved_changes_title')}
         </h2>
@@ -42,14 +42,14 @@ export default function DiscardChangesModal({ onSaveAndLeave, onDiscard, onCance
           <button
             onClick={onCancel}
             disabled={saving}
-            className="px-3 py-1 text-sm text-gray-600 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50"
+            className="px-3 py-1 text-sm text-gray-600 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 whitespace-nowrap"
           >
             {t('btn.cancel')}
           </button>
           <button
             onClick={onDiscard}
             disabled={saving}
-            className="px-3 py-1 text-sm text-red-700 bg-white border border-red-300 rounded hover:bg-red-50 disabled:opacity-50"
+            className="px-3 py-1 text-sm text-red-700 bg-white border border-red-300 rounded hover:bg-red-50 disabled:opacity-50 whitespace-nowrap"
           >
             {t('btn.discard_and_leave')}
           </button>
@@ -57,7 +57,7 @@ export default function DiscardChangesModal({ onSaveAndLeave, onDiscard, onCance
             ref={saveRef}
             onClick={onSaveAndLeave}
             disabled={saving}
-            className="px-3 py-1 text-sm font-medium text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50"
+            className="px-3 py-1 text-sm font-medium text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
           >
             {saving ? t('msg.saving') : t('btn.save_and_leave')}
           </button>
