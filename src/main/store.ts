@@ -34,22 +34,21 @@ async function withDrawerLock<T>(id: string, op: () => Promise<T>): Promise<T> {
   try { return await p; } finally { drawerLocks.delete(id); }
 }
 
-// HYG-22 — This used to rename the live file to `<id>.clavis.prev` and only then move
-// the replacement in, so between the two renames there was no .clavis at the path at
-// all: a kill or a power cut in that window destroyed the drawer's only file, and a
-// rename that failed left it at .prev, which nothing in the app ever read back. One
-// rename(tmp, filePath) replaces the live inode in a single metadata operation, so the
-// path is never absent and never holds a half-written file.
+// HYG-22 — The live path must never be absent. One rename(tmp, filePath) replaces the
+// live inode in a single metadata operation, so the path never holds a half-written
+// file and is never missing during a save.
 //
-// DATA-04 — Three generations of backup. Before the live file is replaced, it is moved
-// out of the way to `<id>.clavis.bak`; the previous `.bak` becomes `.bak.1`, the previous
-// `.bak.1` becomes `.bak.2`, and the previous `.bak.2` is overwritten by the new `.bak`
-// (or deleted if the chain is shorter). The algorithm is a single loop that rotates from
-// oldest to newest: unlink the oldest, rename each existing link one step down, then rename
-// the live file into the newest link. A missing link in the chain (ENOENT on rename or
-// unlink) is treated as "this generation does not exist yet" and skipped — not an error.
-// A failure at any step (EIO, EACCES) is logged and swallowed: the live file is still in
-// place and the save can proceed; the user loses the backup net, not the save.
+// DATA-04 — Three generations of backup. Before the live file is replaced, the previous
+// `.bak` becomes `.bak.1`, the previous `.bak.1` becomes `.bak.2`, and the previous
+// `.bak.2` is deleted if present. The new `.bak` is a hard link (or, where the filesystem
+// has no hard links, a copy) of the live file — the live file itself is never renamed
+// away. An earlier version of this function renamed the live file into `.bak` first,
+// which reopened the HYG-22 gap: a crash or a failed final rename left no `.clavis` at
+// the path until recovery ran. A missing link in the chain (ENOENT on rename, unlink, or
+// the backup source) is treated as "this generation does not exist yet" and skipped —
+// not an error. A failure at any step (EIO, EACCES) is logged and swallowed: the live
+// file is still in place and the save can proceed; the user loses the backup net, not
+// the save.
 async function atomicWrite(filePath: string, data: string): Promise<void> {
   const dir = path.dirname(filePath);
   // Not Date.now(): two saves of the same drawer inside one millisecond resolved to the same
@@ -78,11 +77,27 @@ async function atomicWrite(filePath: string, data: string): Promise<void> {
     for (const [from, to] of [
       [`${filePath}.bak.1`, `${filePath}.bak.2`],
       [`${filePath}.bak`, `${filePath}.bak.1`],
-      [filePath, `${filePath}.bak`],
     ] as const) {
       await fs.rename(from, to).catch((e: NodeJS.ErrnoException) => {
         if (e.code !== 'ENOENT') throw e;
       });
+    }
+    const bakPath = `${filePath}.bak`;
+    try {
+      // Hard link is free and atomic: the old inode is kept as the backup while the
+      // live name is replaced by the final rename. Never move the live file itself.
+      await fs.link(filePath, bakPath);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+        // First write of a new drawer: there is no live file to back up.
+      } else {
+        // Filesystems without hard links (FAT/exFAT, some network mounts) fall back
+        // to a copy. ENOENT here means the live file is absent too — nothing to back up.
+        await fs.copyFile(filePath, bakPath).catch((copyError: NodeJS.ErrnoException) => {
+          if (copyError.code !== 'ENOENT') throw copyError;
+        });
+        await fs.chmod(bakPath, 0o600).catch(() => {});
+      }
     }
   } catch (e) {
     logger.warn('DATA-04 backup rotation failed; continuing without backup', {
@@ -342,11 +357,11 @@ export async function ensureDataDir(): Promise<void> {
       );
     }
     // DATA-04 — Auto-recover drawers whose live file is missing but whose newest backup
-    // exists. This is the crash window the backup exists to cover: a kill or power cut
-    // between the two renames in atomicWrite (live → .bak, tmp → live) leaves the .bak
-    // behind and no .clavis. Recovering on startup is safe because the .bak is the state
-    // the user last saved; if the user already opened and re-saved the drawer in the
-    // meantime, the .clavis exists and the recovery is a no-op.
+    // exists. atomicWrite keeps the live path in place, so this net now covers a missing
+    // live file from an older build's rotation window or a manual deletion. Recovering on
+    // startup is safe because the .bak is the state the user last saved; if the user
+    // already opened and re-saved the drawer in the meantime, the .clavis exists and the
+    // recovery is a no-op.
     await recoverOrphanedBackups();
     logger.debug('Data directory ensured', { path: getDrawersPath() });
   } catch (e) {
@@ -676,8 +691,17 @@ export async function unlockDrawer(
       },
     };
   } catch (e) {
-    // An AES-GCM failure is the only thing that can reach here: the key derivation
-    // and the auth tag. That is the guess, and the only guess.
+    // SEC-01 — A drawer that needs a KDF backend this build does not include is not a
+    // wrong password: decrypt() throws KdfBackendUnavailableError before any password
+    // comparison runs. Mapping it to wrong_password would lie to the user and count the
+    // attempt against the rate limiter.
+    if (e instanceof KdfBackendUnavailableError) {
+      passwordBuffer.fill(0);
+      logger.warn('Unlock failed: KDF backend unavailable', { id, algorithm: e.algorithm });
+      return { ok: false, reason: 'kdf_backend_unavailable' };
+    }
+    // Everything else that reaches here is an AES-GCM failure: the key derivation
+    // succeeded and the auth tag rejected the guess. That is the guess, and the only guess.
     await dummyDerive(passwordBuffer);
     passwordBuffer.fill(0);
     logger.warn('Unlock failed', { id, error: e instanceof Error ? e.message : String(e) });

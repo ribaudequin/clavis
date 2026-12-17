@@ -185,6 +185,29 @@ describe('SEC-01 — KDF fallback metadata', () => {
     });
   });
 
+  it('unlockDrawer reports kdf_backend_unavailable instead of wrong_password when decrypt throws KdfBackendUnavailableError', async () => {
+    // SEC-01 — A build without the native argon2 module throws before any password
+    // comparison. The previous catch-all mapped that to wrong_password, lying to the
+    // user and counting the attempt against the rate limiter.
+    vi.resetModules();
+    vi.doMock('../src/main/encryption.js', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('../src/main/encryption.js')>();
+      return {
+        ...actual,
+        decrypt: vi.fn(async () => {
+          throw new actual.KdfBackendUnavailableError('argon2id');
+        }),
+      };
+    });
+    const store = await import('../src/main/store.js');
+    store.setDataDir(tempDir);
+    const drawer = await store.createDrawer('Argon2 drawer', PASSWORD);
+
+    const res = await store.unlockDrawer(drawer.id, PASSWORD);
+
+    expect(res).toEqual({ ok: false, reason: 'kdf_backend_unavailable' });
+  });
+
   it('re-encrypts a scrypt drawer with scrypt on save, keeping the label truthful', async () => {
     const { id, store } = await writeScryptDrawer('antes');
 
