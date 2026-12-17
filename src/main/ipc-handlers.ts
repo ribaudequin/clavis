@@ -95,6 +95,30 @@ function getUnlockDelay(id: string): number {
   return 0;
 }
 
+// P0.6 — Serialise unlock attempts per drawer. The delay is read before the attempt
+// runs and the counter only moves when it fails; two overlapping attempts used to read
+// the same pre-failure count, both see delay 0, and derive keys in parallel. Each
+// attempt now waits for the previous one on the same id to finish before reading the
+// ladder, so the delay and the counter always describe the same history.
+const unlockQueues = new Map<string, Promise<void>>();
+
+async function withUnlockQueue<T>(id: string, op: () => Promise<T>): Promise<T> {
+  const previous = unlockQueues.get(id) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.then(() => gate);
+  unlockQueues.set(id, tail);
+  try {
+    await previous;
+    return await op();
+  } finally {
+    release();
+    if (unlockQueues.get(id) === tail) unlockQueues.delete(id);
+  }
+}
+
 export function __resetAllowedImportPaths(): void {
   allowedImportPaths.clear();
 }
@@ -267,33 +291,36 @@ export function registerIpcHandlers(deps: IpcDeps): void {
       UnlockDrawerSchema,
       { id, password },
       async (validated) => {
-        // P0.6 — Rate limiting
-        const delay = unlockDelayFor(validated.id);
-        if (delay > 0) {
-          logger.warn('Unlock rate-limited', { id, delayMs: delay });
-          await new Promise((resolve) => setTimeout(resolve, delay));
-        }
-
-        const result = await unlockDrawer(validated.id, validated.password);
-        if (!result.ok) {
-          // P0.6 — Only a wrong password is a guess. An oversized, corrupt or
-          // unreadable drawer is not evidence of anything, and counting those walked
-          // users into the lockout for a password that was never incorrect.
-          if (result.reason === 'wrong_password') {
-            const state = unlockRateLimits.get(validated.id) || { count: 0, lastAttempt: 0 };
-            state.count += 1;
-            state.lastAttempt = Date.now();
-            unlockRateLimits.set(validated.id, state);
-            logger.warn('Unlock failed: incorrect password', { id, attemptCount: state.count });
-          } else {
-            logger.warn('Unlock refused', { id, reason: result.reason });
+        // P0.6 — Rate limiting. Serialised per drawer so an overlapping attempt cannot
+        // read the ladder before an earlier failure has moved the counter.
+        return withUnlockQueue(validated.id, async () => {
+          const delay = unlockDelayFor(validated.id);
+          if (delay > 0) {
+            logger.warn('Unlock rate-limited', { id: validated.id, delayMs: delay });
+            await new Promise((resolve) => setTimeout(resolve, delay));
           }
-          const mapped = UNLOCK_ERRORS[result.reason];
-          return { ok: false, error: { code: mapped.code, message: mapped.message } };
-        }
-        // Success: reset rate limit
-        unlockRateLimits.delete(validated.id);
-        return { ok: true, data: result.data };
+
+          const result = await unlockDrawer(validated.id, validated.password);
+          if (!result.ok) {
+            // P0.6 — Only a wrong password is a guess. An oversized, corrupt or
+            // unreadable drawer is not evidence of anything, and counting those walked
+            // users into the lockout for a password that was never incorrect.
+            if (result.reason === 'wrong_password') {
+              const state = unlockRateLimits.get(validated.id) || { count: 0, lastAttempt: 0 };
+              state.count += 1;
+              state.lastAttempt = Date.now();
+              unlockRateLimits.set(validated.id, state);
+              logger.warn('Unlock failed: incorrect password', { id: validated.id, attemptCount: state.count });
+            } else {
+              logger.warn('Unlock refused', { id: validated.id, reason: result.reason });
+            }
+            const mapped = UNLOCK_ERRORS[result.reason];
+            return { ok: false, error: { code: mapped.code, message: mapped.message } };
+          }
+          // Success: reset rate limit
+          unlockRateLimits.delete(validated.id);
+          return { ok: true, data: result.data };
+        });
       },
       { code: ErrorCode.DECRYPT_FAILED, message: 'Failed to unlock drawer' },
       { context: { id } },
@@ -307,9 +334,10 @@ export function registerIpcHandlers(deps: IpcDeps): void {
   // suffers cannot be two different numbers (the project has already been bitten by
   // a policy written twice — HYG-22).
   //
-  // The answer is exact, and the reason is worth stating: between this query and the
-  // attempt it describes, nothing can move the counter. The only writer is a failed
-  // attempt, and the attempt in question is the one about to be made.
+  // The answer reflects the failures already counted when it is asked. An attempt still
+  // in flight for the same id may fail before the next one starts; the unlock path
+  // re-reads the ladder at its turn inside the per-id queue, so the wait the user is
+  // actually served is always the current one.
   //
   // It is a query, not a decision. The unlock path still computes the delay itself
   // at attempt time — if it started trusting this answer, a stale query would become
@@ -651,14 +679,17 @@ export function registerIpcHandlers(deps: IpcDeps): void {
           { headers: { 'User-Agent': 'Clavis' } },
           (res) => {
             const status = res.statusCode ?? 0;
+            // A response stream can die or stall after the headers arrive, and the
+            // request-level handler below never sees it. Attached to every response —
+            // redirects and non-2xx refusals included — so a destroyed stream cannot
+            // surface as an unhandled 'error' event.
+            res.on('error', () => fail());
 
             if (CHECK_UPDATE_REDIRECT_STATUS.has(status)) {
-              // The redirect's body is never the payload: drain it so the socket can
-              // be reused, but do not accumulate a single byte of it.
-              res.resume();
               const location = res.headers.location;
               if (!location) {
                 logger.warn('check-update: redirect without a Location header', { status });
+                res.destroy();
                 fail();
                 return;
               }
@@ -667,6 +698,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
                   max: CHECK_UPDATE_MAX_REDIRECTS,
                   status,
                 });
+                res.destroy();
                 fail();
                 return;
               }
@@ -676,6 +708,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
                 next = new URL(location, url);
               } catch {
                 logger.warn('check-update: unparseable redirect location', { status });
+                res.destroy();
                 fail();
                 return;
               }
@@ -685,9 +718,13 @@ export function registerIpcHandlers(deps: IpcDeps): void {
                 logger.warn('check-update: refusing non-https redirect', {
                   protocol: next.protocol,
                 });
+                res.destroy();
                 fail();
                 return;
               }
+              // The redirect's body is never the payload: drain it so the socket can
+              // be reused, but do not accumulate a single byte of it.
+              res.resume();
               requestRelease(next.toString(), redirectsLeft - 1);
               return;
             }
@@ -696,6 +733,9 @@ export function registerIpcHandlers(deps: IpcDeps): void {
             // cannot tell apart from "up to date".
             if (status < 200 || status >= 300) {
               logger.warn('check-update: unexpected response status', { status });
+              // Close the response instead of leaving its body attached to an open socket;
+              // the timeout that would have covered it is cleared when the promise settles.
+              res.destroy();
               fail();
               return;
             }
@@ -729,9 +769,6 @@ export function registerIpcHandlers(deps: IpcDeps): void {
                 fail();
               }
             });
-            // A response stream can die or stall after the headers arrive, and the
-            // request-level handler below never sees it.
-            res.on('error', () => fail());
           }
         );
         inFlight.add(req);
