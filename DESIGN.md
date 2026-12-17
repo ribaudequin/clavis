@@ -330,8 +330,9 @@ The app uses Tailwind's 4px base scale directly. There is no project spacing sca
   `0 10px 25px rgba(0,0,0,0.15)` box-shadow, which is a `style` value and so cannot be a utility.
 - **Motion:** `transition-colors` on interactive elements; `transition-all` on the update button.
   `tailwindcss-animate` supplies `animate-in fade-in duration-200` and `zoom-in-95` on the credits
-  panel, and `animate-pulse` on skeletons. **There is no `prefers-reduced-motion` handling
-  anywhere** — see [Known gaps](#known-gaps).
+  panel, and `animate-pulse` on skeletons. `@media (prefers-reduced-motion: reduce)` in
+  `src/renderer/index.css` neutralises those animations and the transition utilities for
+  users who ask for reduced motion.
 
 ---
 
@@ -939,7 +940,7 @@ is the evidence the rows that remain are trustworthy.
 |---|---|---|
 | `danger.svg` (now `#f32929` only) | `red-50` (`#fff1f2`) — **4.62:1** | **Fixed 2026-10-13.** The second `fill:#131112` — an invisible near-black path painted over the red shape — has been removed from the asset. It was an export artefact, not a designed stroke: `#131112` measures 17.19:1 on `red-50`, which is why the icon was invisible. The file now carries a single path with `fill:#f32929`, the same colour as the discard-and-leave button it accompanies (`red-700` / `red-300`). |
 | `CreditsModal` focused nothing | ESC did not close it until the user clicked or tabbed into the panel | **Fixed 2026-10-16.** The modal now focuses its close button and calls `window.focus()` when `isOpen` goes true (`CreditsModal.tsx:92-96`) — the same rule the other four get. See [Modals](#modals). |
-| No `prefers-reduced-motion` support | 0 occurrences in `src/` | The `animate-in`/`animate-pulse` transitions do not degrade for users who have asked for reduced motion. |
+| No `prefers-reduced-motion` support | 0 occurrences in `src/` | **Fixed 2026-12-17.** The row was stale: `src/renderer/index.css` already has a `@media (prefers-reduced-motion: reduce)` block that turns off `animate-in`, `animate-pulse`, `animate-spin` and the transition utilities. The Motion note above now reports it instead of claiming it does not exist. |
 | Residual i18n leaks in the strength meter | The meter's labels were hardcoded Portuguese — `'Muito curta (mín. 12, misto obrigatório)'`, `'Fraca'`, `'Razoável'`, `'Boa'`, `'Forte'`, `'Excelente'` — in a component where every other string goes through `t()`. The colours on those same lines were tokenised; the labels were not. | **Fixed 2026-10-20.** The labels go through `t()` in both catalogues (`src/i18n/index.ts`), and the meter's scoring moved into `src/shared/password-policy.ts` (`scorePasswordStrength()`), so the label can no longer disagree with the gate. This row was also wrong about the code it described: the labels were the Portuguese set above, not the English set it used to quote. |
 | **No dark mode** | — | `tailwind.config.cjs` sets `darkMode: 'class'` and the CSS is structured to allow it, but no `dark:` variant exists anywhere and no theme is defined. Deliberately deferred. Do not infer that adding `dark:` classes will work. |
 | `--border-input` has no dark-mode companion value | `#8a8a8a` is a static hex under `:root`, with no `.dark` or `@media (prefers-color-scheme)` override | Currently inert, because nothing in `src/renderer` uses a `dark:` variant (0 occurrences) — so the light value is the only value that can ever be read. It becomes a live gap the moment either of those two things changes. It also has no `prefers-color-scheme` story, so a user whose OS is dark and whose app is light gets the same 3.45:1 with no adaptation. |
