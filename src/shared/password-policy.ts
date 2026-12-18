@@ -39,6 +39,47 @@
 // the renderer, and the difference between those two lines is the difference
 // between a policy and a crash.
 import { countCodePoints } from './limits';
+import { COMMON_PASSWORDS_TEXT } from './common-passwords';
+
+// Offline common-password check (option C of docs/password-check-integration-plan.md).
+// The list is bundled with the app (SecLists Pwdb top 100,000, MIT — see
+// THIRD-PARTY-NOTICES.md) and read from memory: no network call, no external server.
+// It is built lazily so importing this module never pays for 95k entries until the
+// first password is checked.
+let commonPasswordSet: Set<string> | undefined;
+
+function commonPasswords(): Set<string> {
+  if (commonPasswordSet === undefined) {
+    commonPasswordSet = new Set(COMMON_PASSWORDS_TEXT.split('\n'));
+  }
+  return commonPasswordSet;
+}
+
+export type PasswordRejectionReason = 'too_short' | 'common' | 'repeated';
+
+export interface PasswordValidationResult {
+  valid: boolean;
+  reason?: PasswordRejectionReason;
+}
+
+/** Whether the password, lowercased, is one of the bundled common passwords. */
+export function isCommonPassword(password: string): boolean {
+  return commonPasswords().has(password.toLowerCase());
+}
+
+/**
+ * Phrase-mode heuristic: a phrase made only of the same common word repeated
+ * (e.g. `password password password`) passes the 20-character branch but has
+ * near-zero entropy. True only when every whitespace-separated word is the same
+ * and that word is in the common list.
+ */
+export function hasRepeatedCommonWord(password: string): boolean {
+  const words = password.trim().split(/\s+/).map((w) => w.toLowerCase());
+  if (words.length < 2) return false;
+  const first = words[0];
+  if (first === '' || !commonPasswords().has(first)) return false;
+  return words.every((w) => w === first);
+}
 
 // The short path: 12 characters with all four character classes.
 export const PASSWORD_MIN_LENGTH = 12;
@@ -71,7 +112,7 @@ export const REQUIRED_PASSWORD_CLASSES = Object.freeze({
  * 8-character passwords. Enforcing the policy on save or unlock would strand
  * exactly those users.
  */
-export function isPasswordCompliant(p: string | Buffer): boolean {
+export function validateVaultPassword(p: string | Buffer): PasswordValidationResult {
   // `typeof`, not `Buffer.isBuffer` — see the header. The renderer calls this
   // with a string and has no `Buffer` global.
   const s = typeof p === 'string' ? p : p.toString('utf8');
@@ -82,9 +123,21 @@ export function isPasswordCompliant(p: string | Buffer): boolean {
   // surrogate pairs), so this also removes a disagreement between the policy's
   // minimum and the schema's maximum.
   const length = countCodePoints(s);
-  if (length >= PASSPHRASE_MIN_LENGTH) return true;
-  if (length < PASSWORD_MIN_LENGTH) return false;
-  return Object.values(REQUIRED_PASSWORD_CLASSES).every((re) => re.test(s));
+  const passesShape =
+    length >= PASSPHRASE_MIN_LENGTH ||
+    (length >= PASSWORD_MIN_LENGTH && Object.values(REQUIRED_PASSWORD_CLASSES).every((re) => re.test(s)));
+  if (!passesShape) return { valid: false, reason: 'too_short' };
+  if (isCommonPassword(s)) return { valid: false, reason: 'common' };
+  if (hasRepeatedCommonWord(s)) return { valid: false, reason: 'repeated' };
+  return { valid: true };
+}
+
+/**
+ * Whether a password is acceptable for a NEW drawer. A thin wrapper over
+ * validateVaultPassword so the predicate and the reason cannot disagree.
+ */
+export function isPasswordCompliant(p: string | Buffer): boolean {
+  return validateVaultPassword(p).valid;
 }
 
 // The single wording of the policy. This is the message the store throws and the
@@ -131,7 +184,12 @@ export function scorePasswordStrength(pw: string): number {
   const length = countCodePoints(pw);
   if (length === 0) return 0;
   const classes = Object.values(REQUIRED_PASSWORD_CLASSES).filter((re) => re.test(pw)).length;
-  if (length < PASSWORD_MIN_LENGTH) return 1;
-  if (length < PASSPHRASE_MIN_LENGTH) return classes === 4 ? 3 : 2;
-  return classes === 4 ? 5 : 4;
+  let score: number;
+  if (length < PASSWORD_MIN_LENGTH) score = 1;
+  else if (length < PASSPHRASE_MIN_LENGTH) score = classes === 4 ? 3 : 2;
+  else score = classes === 4 ? 5 : 4;
+  // A common password or a repeated-word phrase is refused by the gate, so the
+  // meter cannot call it good, strong or excellent: compliant ⇔ score ≥ 3.
+  if (score >= 3 && (isCommonPassword(pw) || hasRepeatedCommonWord(pw))) return 2;
+  return score;
 }

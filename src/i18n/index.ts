@@ -51,6 +51,7 @@ export const translations: Record<string, TranslationDict> = {
     // passphrase path is 20: a sentence that names only the first branch is
     // half the policy, and the user is the one who has to read it.
     'msg.password_too_short': 'A palavra-passe deve ter pelo menos 12 caracteres, incluindo maiúscula, minúscula, número e símbolo, ou pelo menos 20 caracteres.',
+    'msg.password_too_common': 'Esta palavra-passe é comum ou demasiado previsível. Escolha uma diferente.',
     'msg.drawer_created': 'Gaveta criada com sucesso.',
     'msg.error_create': 'Erro ao criar a gaveta.',
     'msg.error_save': 'Erro ao guardar:',
@@ -118,6 +119,7 @@ export const translations: Record<string, TranslationDict> = {
     'btn.discard_and_leave': 'Descartar e sair',
     'error.invalid_id': 'Identificador de gaveta inválido.',
     'error.password_too_short': 'A palavra-passe deve ter pelo menos 12 caracteres, incluindo maiúscula, minúscula, número e símbolo, ou pelo menos 20 caracteres.',
+    'error.password_too_common': 'Esta palavra-passe é comum ou demasiado previsível. Escolha uma diferente.',
     'error.decrypt_failed': 'Palavra-passe incorreta ou gaveta não encontrada.',
     'error.write_failed': 'Não foi possível concluir a operação.',
     'error.file_not_found': 'Não foi possível encontrar a gaveta.',
@@ -174,6 +176,7 @@ export const translations: Record<string, TranslationDict> = {
     // passphrase path is 20: a sentence that names only the first branch is
     // half the policy, and the user is the one who has to read it.
     'msg.password_too_short': 'The password must be at least 12 characters with uppercase, lowercase, digit, symbol, or at least 20 characters.',
+    'msg.password_too_common': 'This password is too common or predictable. Choose another one.',
     'msg.drawer_created': 'Drawer created successfully.',
     'msg.error_create': 'Error creating drawer.',
     'msg.error_save': 'Error saving drawer:',
@@ -238,6 +241,7 @@ export const translations: Record<string, TranslationDict> = {
     'btn.discard_and_leave': 'Discard and leave',
     'error.invalid_id': 'Invalid drawer identifier.',
     'error.password_too_short': 'The password must be at least 12 characters with uppercase, lowercase, digit, symbol, or at least 20 characters.',
+    'error.password_too_common': 'This password is too common or predictable. Choose another one.',
     'error.decrypt_failed': 'Incorrect password or drawer not found.',
     'error.write_failed': 'The operation could not be completed.',
     'error.file_not_found': 'The drawer could not be found.',
@@ -319,6 +323,7 @@ export function tPlural(count: number, oneKey: string, otherKey: string, params?
 const ERROR_MESSAGE_KEYS: Record<ErrorCode, string> = {
   [ErrorCode.INVALID_ID]: 'error.invalid_id',
   [ErrorCode.PASSWORD_TOO_SHORT]: 'error.password_too_short',
+  [ErrorCode.PASSWORD_TOO_COMMON]: 'error.password_too_common',
   [ErrorCode.DECRYPT_FAILED]: 'error.decrypt_failed',
   [ErrorCode.WRONG_PASSWORD]: 'error.wrong_password',
   [ErrorCode.WRITE_FAILED]: 'error.write_failed',

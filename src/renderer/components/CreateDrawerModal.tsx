@@ -4,7 +4,7 @@ import { useModalKeyboard } from '../hooks/useModalKeyboard';
 import { EyeOpenIcon, EyeClosedIcon } from '../components/EyeIcons';
 import { t, tError } from '../../i18n';
 import { toast } from 'react-hot-toast';
-import { isPasswordCompliant, scorePasswordStrength } from '../../shared/password-policy';
+import { isPasswordCompliant, scorePasswordStrength, validateVaultPassword } from '../../shared/password-policy';
 
 interface CreateDrawerModalProps {
   onClose: () => void;
@@ -121,7 +121,9 @@ function CreateDrawerModal({ onClose, onCreated, existingTitles }: CreateDrawerM
     // long passphrases the main process accepts — the user was told "too short" for
     // a 27-character passphrase. One module, one rule, two processes.
     if (!isPasswordCompliant(password)) {
-      toast.error(t('msg.password_too_short'));
+      const reason = validateVaultPassword(password).reason;
+      const isCommon = reason === 'common' || reason === 'repeated';
+      toast.error(t(isCommon ? 'msg.password_too_common' : 'msg.password_too_short'));
       return;
     }
     const duplicate = findDuplicateTitle(title, existingTitles);
