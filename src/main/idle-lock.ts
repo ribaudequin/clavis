@@ -71,8 +71,9 @@ export function startIdleLock(deps: IdleLockDeps): IdleLockController {
 
   // Minimize/hide must not close a clean drawer at once; it only restarts the
   // idle clock, so a window left minimized/hidden locks when the period expires.
-  function noteActivity(): void {
-    arm();
+  // With no clock running (no drawer open), there is nothing to restart.
+  function restartClock(): void {
+    if (timer !== null) arm();
   }
 
   deps.powerMonitor.on('lock-screen', lockNow);
@@ -82,8 +83,8 @@ export function startIdleLock(deps: IdleLockDeps): IdleLockController {
     noteActivity: arm,
     lockNow,
     watchWindow: (win) => {
-      win.on('minimize', noteActivity);
-      win.on('hide', noteActivity);
+      win.on('minimize', restartClock);
+      win.on('hide', restartClock);
     },
     dispose: disarm,
   };
