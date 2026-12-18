@@ -72,26 +72,61 @@ describe('idle lock (main process)', () => {
     expect(sentCount()).toBe(0);
   });
 
-  it.each(['lock-screen', 'suspend'] as const)('locks at once on powerMonitor %s', (event) => {
+  it.each(['lock-screen', 'suspend'] as const)(
+    'locks at once on powerMonitor %s and keeps the idle clock armed',
+    (event) => {
+      start();
+      controller?.noteActivity();
+
+      power.emit(event);
+      expect(sentCount()).toBe(1);
+
+      // The clock did not stop at the lock: a screen left locked/suspended still
+      // gets the next lock signal when the period expires.
+      vi.advanceTimersByTime(IDLE_LOCK_MS);
+      expect(sentCount()).toBe(2);
+    },
+  );
+
+  it('keeps the idle clock armed after the timeout fires', () => {
     start();
     controller?.noteActivity();
 
-    power.emit(event);
-
-    expect(sentCount()).toBe(1);
-    // The timer was disarmed by the immediate lock: no duplicate signal later.
     vi.advanceTimersByTime(IDLE_LOCK_MS);
     expect(sentCount()).toBe(1);
+
+    vi.advanceTimersByTime(IDLE_LOCK_MS);
+    expect(sentCount()).toBe(2);
   });
 
-  it.each(['minimize', 'hide'] as const)('locks at once when the window emits %s', (event) => {
+  it.each(['minimize', 'hide'] as const)(
+    'does not lock at once on window %s, only restarts the idle clock',
+    (event) => {
+      start();
+      controller?.noteActivity();
+
+      win?.emit(event);
+      expect(sentCount()).toBe(0);
+
+      // A window left minimized/hidden locks when the period expires.
+      vi.advanceTimersByTime(IDLE_LOCK_MS - 1);
+      expect(sentCount()).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(sentCount()).toBe(1);
+    },
+  );
+
+  it('restarts the idle clock on minimize so a left-minimized window still locks', () => {
     start();
     controller?.noteActivity();
+    vi.advanceTimersByTime(IDLE_LOCK_MS - 1_000);
 
-    win?.emit(event);
+    win?.emit('minimize');
+    // The event reset the clock: the original deadline does not fire.
+    vi.advanceTimersByTime(1_000);
+    expect(sentCount()).toBe(0);
 
-    expect(sentCount()).toBe(1);
-    vi.advanceTimersByTime(IDLE_LOCK_MS);
+    vi.advanceTimersByTime(IDLE_LOCK_MS - 1_000);
     expect(sentCount()).toBe(1);
   });
 
