@@ -384,6 +384,10 @@ function HomeScreen(): React.JSX.Element {
     reportFailure(loadDrawers(), t('msg.error_load_drawers'));
   }
 
+  async function handleCopySecret(text: string): Promise<Result<void>> {
+    return api().copySecret(text);
+  }
+
 if (viewState) {
     const password = viewPasswordRef.current;
     return (
@@ -397,6 +401,7 @@ if (viewState) {
           onDelete={handleDeleteDrawer}
           onLocked={handleLocked}
           onVerifyPassword={handleVerifyPassword}
+          onCopy={handleCopySecret}
           onBack={() => {
             // UX-07 — Clear password ref on unmount; it never lived in React state.
             viewPasswordRef.current = null;

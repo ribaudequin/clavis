@@ -159,6 +159,11 @@ frame-ancestors 'none'; connect-src 'self';
 
 **Not enforced:** `frame-ancestors 'none'` is a **no-op here**. Per spec, `frame-ancestors` (like `report-uri` and `sandbox`) is ignored in meta-delivered policies and only functions as an HTTP response header. There is no header path: no `onHeadersReceived` handler is registered, and the packaged app loads over `file://`, which cannot carry response headers. **Clavis therefore has no active clickjacking protection**, despite the directive being present. Practical risk is low — nothing remote is ever rendered — but the directive should not be read as an active control.
 
+### Clipboard
+
+- **Copy content clears itself.** The explicit **Copy content** button on an open drawer sends the text to the main process (`copy-secret` channel), which writes it to the clipboard with Electron's `clipboard.writeText` and clears it after **30 s** if the clipboard still holds that same text. A new copy replaces the pending timer; quitting clears the clipboard if it still holds the copied secret (`clearClipboardTimer` on `will-quit`).
+- **Residual limitation:** OS clipboard history and clipboard managers (Windows Cloud Clipboard, Klipper, macOS clipboard managers) can keep a copy of the secret even after the app clears the clipboard. Only plain text is written (no HTML flavour). The normal textarea context-menu **Copy** is unchanged and is not auto-cleared.
+
 ### Network posture
 
 The application makes **exactly one outbound request**, from the main process:

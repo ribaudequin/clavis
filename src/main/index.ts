@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Menu, powerMonitor } from '
 
 import * as path from 'path';
 import { ensureDataDir, setDataDir, setUserDataOverridden } from './store.js';
-import { registerIpcHandlers, clearImportTimers } from './ipc-handlers.js';
+import { registerIpcHandlers, clearImportTimers, clearClipboardTimer } from './ipc-handlers.js';
 import { observeDownloads } from './downloads.js';
 import { logger, initializeLogger } from './logger.js';
 import { acquireSingleInstanceLock } from './single-instance.js';
@@ -207,6 +207,7 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
   clearImportTimers();
   idleLock?.dispose();
+  void clearClipboardTimer();
 });
 
 app.on('activate', () => {

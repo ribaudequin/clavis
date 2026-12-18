@@ -28,10 +28,11 @@ interface ViewDrawerProps {
   onLocked: () => void;
   /** P1.1 — Checks the drawer password to resume a locked dirty drawer. */
   onVerifyPassword: (id: string, password: string) => Promise<Result<boolean>>;
+  onCopy: (text: string) => Promise<Result<void>>;
   onBack: () => void;
 }
 
-function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, onDelete, onLocked, onVerifyPassword, onBack }: ViewDrawerProps): React.JSX.Element {
+function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, onDelete, onLocked, onVerifyPassword, onCopy, onBack }: ViewDrawerProps): React.JSX.Element {
   const [title, setTitle] = useState(initialTitle);
   const [content, setContent] = useState(initialContent);
   const [saving, setSaving] = useState(false);
@@ -142,6 +143,23 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
       setLocked(false);
     } catch {
       setLockError(tError({ code: ErrorCode.DECRYPT_FAILED, message: 'Incorrect password' }));
+    }
+  }
+
+  // P1.2 — The copy is done in the main process so the clipboard can be cleared
+  // there after COPY_SECRET_CLEAR_MS; the renderer only reports the outcome.
+  async function handleCopyContent(): Promise<void> {
+    try {
+      const result = await onCopy(content);
+      if (!result.ok) {
+        toast.error(tError(result.error));
+        return;
+      }
+      toast.success(t('msg.content_copied'));
+    } catch {
+      toast.error(t('msg.copy_failed'));
+    }
+  }
     }
   }
 
@@ -263,13 +281,23 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
       </main>
 
       <footer className="bg-white border-t border-gray-200 px-6 py-4 flex justify-between items-center">
-        <button
-          onClick={handleDelete}
-          disabled={saving || deleting}
-          className="px-3 py-1 text-sm text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
-        >
-          {deleting ? t('msg.deleting') : t('btn.delete_drawer')}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleDelete}
+            disabled={saving || deleting}
+            className="px-3 py-1 text-sm text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
+          >
+            {deleting ? t('msg.deleting') : t('btn.delete_drawer')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyContent}
+            disabled={saving || deleting}
+            className="px-3 py-1 text-sm text-gray-600 hover:bg-gray-100 rounded disabled:opacity-50"
+          >
+            {t('btn.copy_content')}
+          </button>
+        </div>
         <button
           onClick={handleSave}
           disabled={saving || deleting}

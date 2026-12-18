@@ -5,6 +5,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   dialog: { showOpenDialog: vi.fn() },
   app: { quit: vi.fn(), getVersion: vi.fn(), relaunch: vi.fn() },
+  // P1.2 — the clipboard the copy-secret handler writes to and clears.
+  clipboard: { writeText: vi.fn(), readText: vi.fn(() => ''), clear: vi.fn() },
 }));
 
 vi.mock('https', () => ({
@@ -64,7 +66,7 @@ import type { IpcListener } from '../src/main/ipc-handlers';
 import * as store from '../src/main/store';
 import { logger } from '../src/main/logger';
 import * as fsPromises from 'fs/promises';
-import { app } from 'electron';
+import { app, clipboard } from 'electron';
 import { MAX_CONTENT_CODE_POINTS } from '../src/shared/limits';
 import https from 'https';
 import { CHANNELS } from '../src/shared/channels';
@@ -73,6 +75,7 @@ import { ErrorCode } from '../src/shared/types';
 import type { Result } from '../src/shared/types';
 import { CreateDrawerSchema } from '../src/main/validation';
 import { describePasswordPolicy } from '../src/shared/password-policy';
+import { COPY_SECRET_CLEAR_MS, clearClipboardTimer } from '../src/main/ipc-handlers';
 import type { ElectronAPI, EncryptedDrawer } from '../src/shared/types';
 
 const VALID_UUID = '123e4567-e89b-12d3-a456-426614174000';
@@ -96,6 +99,7 @@ const API_BY_CHANNEL = {
   [CHANNELS.ACTIVITY_TICK]: 'reportActivity',
   [CHANNELS.OPEN_FILE_DIALOG]: 'openFile',
   [CHANNELS.IMPORT_DRAWER]: 'importDrawer',
+  [CHANNELS.COPY_SECRET]: 'copySecret',
   [CHANNELS.RESTART_APP]: 'restartApp',
   [CHANNELS.GET_APP_VERSION]: 'getAppVersion',
   [CHANNELS.CHECK_UPDATE]: 'checkUpdate',
@@ -1727,6 +1731,7 @@ describe('IPC handlers', () => {
         CHANNELS.OPEN_FILE_DIALOG,
         CHANNELS.IMPORT_DRAWER,
         CHANNELS.ACTIVITY_TICK,
+        CHANNELS.COPY_SECRET,
         CHANNELS.RESTART_APP,
         CHANNELS.GET_APP_VERSION,
         CHANNELS.CHECK_UPDATE,
@@ -1798,4 +1803,101 @@ describe('IPC handlers', () => {
       }
     });
   });
+
+  // P1.2 — Copy with automatic clipboard clearing. Timers are faked so the 30 s
+  // clear is observable without sleeping.
+  describe('copy-secret', () => {
+    const writeText = clipboard.writeText as unknown as Mock;
+    const readText = clipboard.readText as unknown as Mock;
+    const clear = clipboard.clear as unknown as Mock;
+
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      writeText.mockClear();
+      readText.mockReset();
+      clear.mockClear();
+      await clearClipboardTimer();
+    });
+
+    afterEach(async () => {
+      await clearClipboardTimer();
+      vi.useRealTimers();
+    });
+
+    it('writes the text to the clipboard and clears it after 30 seconds', async () => {
+      readText.mockReturnValue('secret text');
+      const handler = getHandler(CHANNELS.COPY_SECRET);
+
+      const result = await handler({}, 'secret text');
+
+      expect(result).toEqual({ ok: true, data: undefined });
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('secret text');
+
+      vi.advanceTimersByTime(COPY_SECRET_CLEAR_MS - 1);
+      await Promise.resolve();
+      expect(clear).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      await Promise.resolve();
+      expect(clear).toHaveBeenCalledOnce();
+    });
+
+    it('leaves the clipboard alone when the user copied something else later', async () => {
+      readText.mockReturnValue('later copy');
+      const handler = getHandler(CHANNELS.COPY_SECRET);
+
+      await handler({}, 'secret text');
+      vi.advanceTimersByTime(COPY_SECRET_CLEAR_MS);
+      await Promise.resolve();
+
+      expect(clear).not.toHaveBeenCalled();
+    });
+
+    it('replaces the previous timer when a second copy arrives', async () => {
+      readText.mockReturnValue('second');
+      const handler = getHandler(CHANNELS.COPY_SECRET);
+
+      await handler({}, 'first');
+      vi.advanceTimersByTime(COPY_SECRET_CLEAR_MS - 10);
+      await handler({}, 'second');
+
+      vi.advanceTimersByTime(10);
+      await Promise.resolve();
+      expect(clear).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(COPY_SECRET_CLEAR_MS);
+      await Promise.resolve();
+      expect(clear).toHaveBeenCalledOnce();
+    });
+
+    it('rejects an empty text without touching the clipboard', async () => {
+      const handler = getHandler(CHANNELS.COPY_SECRET);
+
+      const result = await handler({}, '');
+
+      expect(result.ok).toBe(false);
+      expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it('rejects text above the content code-point ceiling', async () => {
+      const handler = getHandler(CHANNELS.COPY_SECRET);
+      const result = await handler({}, 'x'.repeat(10_000_001));
+      expect(result.ok).toBe(false);
+      expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it('clears the clipboard and the timer on quit', async () => {
+      readText.mockReturnValue('secret text');
+      const handler = getHandler(CHANNELS.COPY_SECRET);
+      await handler({}, 'secret text');
+
+      await clearClipboardTimer();
+
+      expect(clear).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(COPY_SECRET_CLEAR_MS);
+      await Promise.resolve();
+      expect(clear).toHaveBeenCalledOnce();
+    });
+  });
+
 });

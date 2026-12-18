@@ -115,6 +115,10 @@ Each release publishes 7 files:
 
 An open drawer locks after 5 minutes without activity and at once when the screen locks or the app is suspended. Minimizing or hiding the window only restarts the idle clock, so a window left minimized/hidden locks after 5 minutes. A clean drawer closes on lock; unsaved edits are hidden behind a lock screen and need the drawer password to show again.
 
+### Copying a Drawer's Content
+
+Open the drawer and click **Copy content** in the footer. The text is copied and removed from the clipboard automatically after 30 seconds. This does not affect the normal textarea Copy (Ctrl+C).
+
 ### Exporting and Importing a Drawer
 
 Export uses the **Export** button on each drawer row in the list — there is no application menu bar.
