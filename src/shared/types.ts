@@ -1,6 +1,10 @@
 export enum ErrorCode {
   INVALID_ID = 'INVALID_ID',
   PASSWORD_TOO_SHORT = 'PASSWORD_TOO_SHORT',
+  // The password passes the length/shape rule but is in the bundled common-password
+  // list, or is a common word repeated as a phrase. Separate from PASSWORD_TOO_SHORT
+  // so the user is told to choose a different password, not a longer one.
+  PASSWORD_TOO_COMMON = 'PASSWORD_TOO_COMMON',
   DECRYPT_FAILED = 'DECRYPT_FAILED',
   WRONG_PASSWORD = 'WRONG_PASSWORD',
   WRITE_FAILED = 'WRITE_FAILED',

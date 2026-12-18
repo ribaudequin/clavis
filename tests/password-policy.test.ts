@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   isPasswordCompliant,
+  validateVaultPassword,
+  isCommonPassword,
+  hasRepeatedCommonWord,
   describePasswordPolicy,
   scorePasswordStrength,
   PASSWORD_MIN_LENGTH,
@@ -80,8 +83,10 @@ describe('password policy', () => {
       expect(isPasswordCompliant(tooShort)).toBe(false);
 
       // Twenty characters of a single class is still twenty characters: the
-      // passphrase branch asks for length, not for a mix.
-      for (const singleClass of ['a', 'A', '0', '!']) {
+      // passphrase branch asks for length, not for a mix. 'a' is deliberately not
+      // in this list: twenty a's is in the bundled common-password list and is now
+      // refused by the common check (tested in 'common-password check' below).
+      for (const singleClass of ['q', 'Z', '0', '!']) {
         expect(isPasswordCompliant(singleClass.repeat(PASSPHRASE_MIN_LENGTH)), singleClass).toBe(true);
         expect(isPasswordCompliant(singleClass.repeat(PASSPHRASE_MIN_LENGTH - 1)), singleClass).toBe(false);
       }
@@ -384,5 +389,68 @@ describe('password policy', () => {
         ok: true,
       });
     });
+  });
+});
+
+// Offline common-password check (docs/password-check-integration-plan.md, option C).
+// The list is bundled (SecLists Pwdb top 100,000, MIT) and checked in memory; there
+// is no network call. These are the plan's test cases plus the edge cases around them.
+describe('common-password check', () => {
+  it('refuses a common password that satisfies the length and class rule', () => {
+    // 14 characters, all four classes, yet a known leaked password in the list.
+    expect(validateVaultPassword('Al#kS3!kSj0xX')).toEqual({ valid: false, reason: 'common' });
+  });
+
+  it('matches the list case-insensitively', () => {
+    expect(isCommonPassword('PASSWORD1')).toBe(true);
+    expect(isCommonPassword('password1')).toBe(true);
+    // The uppercase form still clears the 20-character branch, so the common check
+    // is what refuses it.
+    expect(validateVaultPassword('QWERTYUIOP1234567890')).toEqual({ valid: false, reason: 'common' });
+  });
+
+  it('refuses a 20-character common password on the passphrase branch', () => {
+    expect(validateVaultPassword('qwertyuiop1234567890')).toEqual({ valid: false, reason: 'common' });
+  });
+
+  it('refuses a phrase made of one common word repeated', () => {
+    expect(hasRepeatedCommonWord('password password password')).toBe(true);
+    expect(validateVaultPassword('password password password')).toEqual({ valid: false, reason: 'repeated' });
+  });
+
+  it('accepts an uncommon password that satisfies the rules', () => {
+    expect(isCommonPassword('Xk9#mQ2vL8pZ')).toBe(false);
+    expect(validateVaultPassword('Xk9#mQ2vL8pZ')).toEqual({ valid: true });
+  });
+
+  it('accepts an uncommon passphrase', () => {
+    expect(validateVaultPassword('correct horse battery staple')).toEqual({ valid: true });
+  });
+
+  it('keeps the too-short reason for length and class failures', () => {
+    expect(validateVaultPassword('abc')).toEqual({ valid: false, reason: 'too_short' });
+    expect(validateVaultPassword('Passw0rdTest1')).toEqual({ valid: false, reason: 'too_short' });
+    expect(validateVaultPassword('correct horse batte')).toEqual({ valid: false, reason: 'too_short' });
+  });
+
+  it('does not treat a repeated uncommon word as common', () => {
+    expect(hasRepeatedCommonWord('zebracrossing zebracrossing zebracrossing')).toBe(false);
+    expect(validateVaultPassword('zebracrossing zebracrossing zebracrossing')).toEqual({ valid: true });
+  });
+
+  it('keeps the strength meter agreement: compliant ⇔ score ≥ 3', () => {
+    for (const [why, password] of [
+      ['common mixed password', 'Al#kS3!kSj0xX'],
+      ['common 20-character password', 'qwertyuiop1234567890'],
+      ['repeated common word phrase', 'password password password'],
+      ['uncommon password', 'Xk9#mQ2vL8pZ'],
+    ] as Array<[string, string]>) {
+      const compliant = isPasswordCompliant(password);
+      expect({ why, meterAccepts: scorePasswordStrength(password) >= 3, gateAccepts: compliant }).toEqual({
+        why,
+        meterAccepts: compliant,
+        gateAccepts: compliant,
+      });
+    }
   });
 });

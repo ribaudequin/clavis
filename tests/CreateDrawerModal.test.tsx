@@ -209,6 +209,27 @@ describe('CreateDrawerModal — the password policy', () => {
     await waitFor(() => expect(createDrawer).toHaveBeenCalledWith('Misto', FOUR_CLASS));
   });
 
+  it('refuses a common password with the common-password message, not the length message', () => {
+    render(<CreateDrawerModal onClose={() => {}} onCreated={() => {}} />);
+
+    fillForm('Comum', 'Al#kS3!kSj0xX');
+    submitForm();
+
+    expect(createDrawer).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(t('msg.password_too_common'));
+    expect(toast.error).not.toHaveBeenCalledWith(t('msg.password_too_short'));
+  });
+
+  it('refuses a repeated common-word phrase', () => {
+    render(<CreateDrawerModal onClose={() => {}} onCreated={() => {}} />);
+
+    fillForm('Frase', 'password password password');
+    submitForm();
+
+    expect(createDrawer).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(t('msg.password_too_common'));
+  });
+
   it('labels a refused password as too simple, and the gate refuses it too', () => {
     render(<CreateDrawerModal onClose={() => {}} onCreated={() => {}} />);
 

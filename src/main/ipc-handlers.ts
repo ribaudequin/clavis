@@ -36,6 +36,7 @@ import { Result, ErrorCode, DrawerListItem, EncryptedDrawer } from '../shared/ty
 import { CHANNELS } from '../shared/channels.js';
 import type { Channel } from '../shared/channels.js';
 import { logger } from './logger.js';
+import { validateVaultPassword } from '../shared/password-policy.js';
 
 export type IpcListener = (event: unknown, ...args: string[]) => unknown;
 
@@ -272,9 +273,14 @@ export function registerIpcHandlers(deps: IpcDeps): void {
           const policyIssue = e.issues.find(isPasswordPolicyIssue);
           if (!policyIssue) return null;
           logger.warn('create-drawer password policy violated', {});
+          const reason = validateVaultPassword(password).reason;
+          const code =
+            reason === 'common' || reason === 'repeated'
+              ? ErrorCode.PASSWORD_TOO_COMMON
+              : ErrorCode.PASSWORD_TOO_SHORT;
           return {
             ok: false,
-            error: { code: ErrorCode.PASSWORD_TOO_SHORT, message: policyIssue.message },
+            error: { code, message: policyIssue.message },
           };
         },
       },

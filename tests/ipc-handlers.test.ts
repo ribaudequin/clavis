@@ -411,6 +411,26 @@ describe('IPC handlers', () => {
       expect(store.createDrawer).not.toHaveBeenCalled();
     });
 
+    it('reports a common password as PASSWORD_TOO_COMMON, not as too short', async () => {
+      // 14 characters with all four classes: the shape rule accepts it, only the
+      // common-password list refuses it, so the code has to be the common one.
+      const handler = getHandler(CHANNELS.CREATE_DRAWER);
+      const result = await handler({}, 'Title', 'Al#kS3!kSj0xX');
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe(ErrorCode.PASSWORD_TOO_COMMON);
+      expect(store.createDrawer).not.toHaveBeenCalled();
+    });
+
+    it('reports a repeated common-word phrase as PASSWORD_TOO_COMMON', async () => {
+      const handler = getHandler(CHANNELS.CREATE_DRAWER);
+      const result = await handler({}, 'Title', 'password password password');
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe(ErrorCode.PASSWORD_TOO_COMMON);
+      expect(store.createDrawer).not.toHaveBeenCalled();
+    });
+
     it('never classifies on message text: a store error carrying a policy-shaped wording is still a write failure', async () => {
       // The branch this suite used to pin did
       // `e.message.includes('Password must be at least 12 characters')` against the string
