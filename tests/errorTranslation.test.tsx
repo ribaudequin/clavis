@@ -33,7 +33,7 @@ const WRONG_PASSWORD = 'Incorrect password or drawer not found';
 const PT_DECRYPT_FAILED = translations['pt-PT']['error.decrypt_failed'];
 
 const mockDrawers: DrawerListItem[] = [
-  { id: '123e4567-e89b-12d3-a456-426614174000', title: 'Banco Central', iconData: '[]' },
+  { id: '123e4567-e89b-12d3-a456-426614174000', title: 'Banco Central', iconData: '[]', updatedAt: 1 },
 ];
 
 let unlockDrawer: ReturnType<typeof vi.fn>;

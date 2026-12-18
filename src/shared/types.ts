@@ -57,6 +57,8 @@ export interface DrawerListItem {
   id: string;
   title: string;
   iconData: string;
+  // P1.3 — used by the home-screen sort (newest/oldest first); never sorted here.
+  updatedAt: number;
 }
 
 /**

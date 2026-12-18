@@ -56,11 +56,13 @@ const FIRST_DRAWER: DrawerListItem = {
   id: '123e4567-e89b-12d3-a456-426614174000',
   title: 'Banco Central',
   iconData: '[]',
+  updatedAt: 2,
 };
 const SECOND_DRAWER: DrawerListItem = {
   id: '223e4567-e89b-12d3-a456-426614174000',
   title: 'Contas Poupanca',
   iconData: '[]',
+  updatedAt: 1,
 };
 const DRAWERS: DrawerListItem[] = [FIRST_DRAWER, SECOND_DRAWER];
 

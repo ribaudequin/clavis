@@ -59,6 +59,7 @@ describe('HomeScreen', () => {
         id: '123e4567-e89b-12d3-a456-426614174000',
         title: 'Banco Central',
         iconData: '["rgb(1,2,3)","rgb(4,5,6)","rgb(7,8,9)","rgb(10,11,12)","rgb(13,14,15)","rgb(16,17,18)","rgb(19,20,21)","rgb(22,23,24)","rgb(25,26,27)"]',
+        updatedAt: 1,
       },
     ];
 
@@ -66,6 +67,57 @@ describe('HomeScreen', () => {
 
     expect(await screen.findByText('Banco Central')).toBeTruthy();
     expect(screen.getByText('New Drawer')).toBeTruthy();
+  });
+
+  it('filters drawers by title case-insensitively and clears the filter', async () => {
+    mockDrawers = [
+      { id: '1', title: 'Banco Central', iconData: '[]', updatedAt: 3 },
+      { id: '2', title: 'Email Pessoal', iconData: '[]', updatedAt: 2 },
+      { id: '3', title: 'Notas', iconData: '[]', updatedAt: 1 },
+    ];
+    render(<HomeScreen />);
+    expect(await screen.findByText('Banco Central')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Search drawers'), { target: { value: 'banco' } });
+    expect(screen.getByText('Banco Central')).toBeTruthy();
+    expect(screen.queryByText('Email Pessoal')).toBeNull();
+    expect(screen.queryByText('Notas')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Search drawers'), { target: { value: 'zzz' } });
+    expect(await screen.findByText('No drawers match your search.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByText('Banco Central')).toBeTruthy();
+    expect(screen.getByText('Email Pessoal')).toBeTruthy();
+    expect(screen.queryByLabelText('Search drawers')).toBeTruthy();
+    expect((screen.getByLabelText('Search drawers') as HTMLInputElement).value).toBe('');
+  });
+
+  it('sorts drawers by last updated (newest by default) and by title', async () => {
+    mockDrawers = [
+      { id: '1', title: 'Banco Central', iconData: '[]', updatedAt: 10 },
+      { id: '2', title: 'Alpha', iconData: '[]', updatedAt: 30 },
+      { id: '3', title: 'Zebra', iconData: '[]', updatedAt: 20 },
+    ];
+    render(<HomeScreen />);
+    await screen.findByText('Alpha');
+    const titles = () => screen.getAllByRole('listitem').map((item) => item.querySelector('span')?.textContent);
+    expect(titles()).toEqual(['Alpha', 'Zebra', 'Banco Central']);
+
+    fireEvent.change(screen.getByLabelText('Sort drawers'), { target: { value: 'updated-asc' } });
+    expect(titles()).toEqual(['Banco Central', 'Zebra', 'Alpha']);
+
+    fireEvent.change(screen.getByLabelText('Sort drawers'), { target: { value: 'name-asc' } });
+    expect(titles()).toEqual(['Alpha', 'Banco Central', 'Zebra']);
+
+    fireEvent.change(screen.getByLabelText('Sort drawers'), { target: { value: 'name-desc' } });
+    expect(titles()).toEqual(['Zebra', 'Banco Central', 'Alpha']);
+  });
+
+  it('does not show search and sort controls when there are no drawers', async () => {
+    render(<HomeScreen />);
+    expect(await screen.findByText('No drawers created.')).toBeTruthy();
+    expect(screen.queryByLabelText('Search drawers')).toBeNull();
+    expect(screen.queryByLabelText('Sort drawers')).toBeNull();
   });
 
   it('shows empty state when no drawers', async () => {
@@ -79,7 +131,7 @@ describe('HomeScreen', () => {
   });
 
   it('does not flash the skeleton when reloading the list after a delete', async () => {
-    mockDrawers = [{ id: '123e4567-e89b-12d3-a456-426614174000', title: 'Banco Central', iconData: '[]' }];
+    mockDrawers = [{ id: '123e4567-e89b-12d3-a456-426614174000', title: 'Banco Central', iconData: '[]', updatedAt: 1 }];
     render(<HomeScreen />);
     expect(await screen.findByText('Banco Central')).toBeTruthy();
     expect(screen.queryByRole('status', { name: 'Loading drawers' })).toBeNull();
@@ -179,6 +231,7 @@ describe('the export', () => {
         id: EXPORT_ID,
         title: 'Banco Central',
         iconData: '["rgb(1,2,3)"]',
+        updatedAt: 1,
       },
     ];
   });
@@ -348,7 +401,7 @@ describe('the idle lock (P1.1)', () => {
   it('closes a clean drawer when the lock signal arrives', async () => {
     const DRAWER_ID = '123e4567-e89b-12d3-a456-426614174000';
     let lockListener: (() => void) | null = null;
-    mockDrawers = [{ id: DRAWER_ID, title: 'Banco Central', iconData: '[]' }];
+    mockDrawers = [{ id: DRAWER_ID, title: 'Banco Central', iconData: '[]', updatedAt: 1 }];
     window.electronAPI = {
       ...buildStub(),
       unlockDrawer: async () => ({ ok: true, data: { title: 'Banco Central', content: 'Secret content', iconData: '[]' } }),

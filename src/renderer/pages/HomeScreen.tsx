@@ -34,6 +34,8 @@ interface ViewState {
 
 function HomeScreen(): React.JSX.Element {
   const [drawers, setDrawers] = useState<DrawerListItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'updated-desc' | 'updated-asc' | 'name-asc' | 'name-desc'>('updated-desc');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showCreditsModal, setShowCreditsModal] = useState(false);
   const [unlockDrawerId, setUnlockDrawerId] = useState<string | null>(null);
@@ -77,6 +79,20 @@ function HomeScreen(): React.JSX.Element {
   );
 
   const api = (): ElectronAPI => window.electronAPI;
+
+  // P1.3 — The list is filtered in the renderer: the main process has no search IPC
+  // and only validates/returns metadata. Case-insensitive title match; sorting is a
+  // copy so the stored order (and the existingTitles check) is untouched.
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleDrawers = drawers
+    .filter((drawer) => drawer.title.toLowerCase().includes(normalizedQuery))
+    .slice()
+    .sort((a, b) => {
+      if (sortBy === 'updated-desc') return b.updatedAt - a.updatedAt;
+      if (sortBy === 'updated-asc') return a.updatedAt - b.updatedAt;
+      const byName = a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+      return sortBy === 'name-asc' ? byName : -byName;
+    });
 
   // A2-deferred — The call sites below start a promise from a place React cannot
   // await: an effect, or a handler that must stay synchronous. The handlers catch
@@ -448,6 +464,29 @@ if (viewState) {
        </header>
 
      <main className="px-6 py-6 max-w-4xl mx-auto">
+       {!loadingDrawers && drawers.length > 0 && (
+         <div className="flex flex-col gap-2 mb-4 sm:flex-row sm:items-center">
+           <input
+             type="search"
+             value={searchQuery}
+             onChange={(e) => setSearchQuery(e.target.value)}
+             placeholder={t('placeholder.search_drawers')}
+             aria-label={t('label.search_drawers')}
+             className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded bg-white text-gray-800"
+           />
+           <select
+             value={sortBy}
+             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+             aria-label={t('label.sort_drawers')}
+             className="px-3 py-2 text-sm border border-gray-300 rounded bg-white text-gray-800"
+           >
+             <option value="updated-desc">{t('sort.updated_desc')}</option>
+             <option value="updated-asc">{t('sort.updated_asc')}</option>
+             <option value="name-asc">{t('sort.name_asc')}</option>
+             <option value="name-desc">{t('sort.name_desc')}</option>
+           </select>
+         </div>
+       )}
        {loadingDrawers ? (
          <SkeletonLoaders count={3} />
        ) : drawers.length === 0 ? (
@@ -460,9 +499,19 @@ if (viewState) {
              {t('btn.create_first')}
            </button>
          </div>
+       ) : visibleDrawers.length === 0 ? (
+         <div className="text-center py-12">
+           <p className="text-gray-500 mb-4">{t('msg.no_matching_drawers')}</p>
+           <button
+             onClick={() => setSearchQuery('')}
+             className="px-4 py-2 text-sm text-white bg-blue-600 rounded hover:bg-blue-700"
+           >
+             {t('btn.clear_search')}
+           </button>
+         </div>
        ) : (
          <ul className="space-y-2" role="list">
-           {drawers.map((drawer) => (
+           {visibleDrawers.map((drawer) => (
              <li
                key={drawer.id}
                className="flex items-center gap-3 p-3 bg-white rounded-lg shadow-xs hover:bg-gray-50"

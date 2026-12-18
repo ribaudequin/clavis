@@ -294,7 +294,7 @@ function watch<T>(result: T): { settled: () => boolean } {
 describe('IPC handlers', () => {
   describe('list-drawers', () => {
     it('returns ok with data on success', async () => {
-      const items = [{ id: VALID_UUID, title: 't', iconData: 'rgb(0,0,0)' }];
+      const items = [{ id: VALID_UUID, title: 't', iconData: 'rgb(0,0,0)', updatedAt: 1 }];
       vi.mocked(store.listDrawers).mockResolvedValue({ ok: true, drawers: items });
 
       const handler = getHandler(CHANNELS.LIST_DRAWERS);
