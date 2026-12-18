@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EventEmitter } from 'events';
 import { CHANNELS } from '../src/shared/channels';
-import { startIdleLock, IDLE_LOCK_MS, type IdleLockController } from '../src/main/idle-lock';
+import { startIdleLock, idleLockTimeoutMs, IDLE_LOCK_MS, type IdleLockController } from '../src/main/idle-lock';
 
 class FakeWindow extends EventEmitter {
   webContents = { send: vi.fn() };
@@ -40,6 +40,25 @@ afterEach(() => {
 describe('idle lock (main process)', () => {
   it('uses a 5 minute default timeout', () => {
     expect(IDLE_LOCK_MS).toBe(5 * 60_000);
+  });
+
+  it('reads the e2e timeout override from CLAVIS_IDLE_LOCK_MS and ignores invalid values', () => {
+    const previous = process.env.CLAVIS_IDLE_LOCK_MS;
+    try {
+      delete process.env.CLAVIS_IDLE_LOCK_MS;
+      expect(idleLockTimeoutMs()).toBe(IDLE_LOCK_MS);
+
+      process.env.CLAVIS_IDLE_LOCK_MS = '1500';
+      expect(idleLockTimeoutMs()).toBe(1500);
+
+      for (const bad of ['0', '-5', 'abc', '']) {
+        process.env.CLAVIS_IDLE_LOCK_MS = bad;
+        expect(idleLockTimeoutMs()).toBe(IDLE_LOCK_MS);
+      }
+    } finally {
+      if (previous === undefined) delete process.env.CLAVIS_IDLE_LOCK_MS;
+      else process.env.CLAVIS_IDLE_LOCK_MS = previous;
+    }
   });
 
   it('sends the lock signal after the timeout and not before', () => {
