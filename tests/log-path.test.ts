@@ -112,6 +112,7 @@ vi.mock('../src/main/store.js', () => ({
 vi.mock('../src/main/ipc-handlers.js', () => ({
   registerIpcHandlers: vi.fn(),
   clearImportTimers: vi.fn(),
+  clearClipboardTimer: vi.fn(),
 }));
 
 /** Runs the real startup path, with a fresh module registry. */

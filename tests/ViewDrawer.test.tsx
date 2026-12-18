@@ -3,7 +3,10 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 
-beforeEach(() => cleanup());
+beforeEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 afterEach(() => cleanup());
 
 vi.mock('../src/renderer/hooks/useFocusTrap', () => ({ useFocusTrap: () => {} }));
@@ -28,6 +31,9 @@ import ViewDrawer, { CONTENT_COUNTER_DEBOUNCE_MS } from '../src/renderer/pages/V
 import { Result } from '../src/shared/types';
 import { MAX_CONTENT_CODE_POINTS, MAX_PLAINTEXT_BYTES } from '../src/shared/limits';
 import { translations } from '../src/i18n';
+import { toast } from 'react-hot-toast';
+
+vi.mock('react-hot-toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const BACK_BUTTON = /←\s*(back|voltar)/i;
 const SAVE_AND_LEAVE = /save and leave|guardar e sair/i;
@@ -38,6 +44,7 @@ const UNSAVED_TITLE = /unsaved changes|alterações por guardar/i;
 
 const okSave = async (): Promise<Result<void>> => ({ ok: true, data: undefined });
 const okDelete = async (): Promise<Result<void>> => ({ ok: true, data: undefined });
+const okCopy = async (): Promise<Result<void>> => ({ ok: true, data: undefined });
 
 function renderDrawer(overrides: Partial<React.ComponentProps<typeof ViewDrawer>> = {}) {
   const props = {
@@ -49,9 +56,10 @@ function renderDrawer(overrides: Partial<React.ComponentProps<typeof ViewDrawer>
     onDelete: vi.fn(okDelete),
     onLocked: vi.fn(),
     onVerifyPassword: vi.fn(async (): Promise<Result<boolean>> => ({ ok: true, data: true })),
+    onCopy: vi.fn(okCopy),
     onBack: vi.fn(),
     ...overrides,
-  };
+  } as React.ComponentProps<typeof ViewDrawer>;
   const view = render(<ViewDrawer {...props} />);
   return { ...view, props };
 }
@@ -82,6 +90,43 @@ describe('ViewDrawer', () => {
   it('shows delete button', () => {
     renderDrawer({ initialTitle: 'Del', initialContent: '' });
     expect(screen.getByRole('button', { name: /delete drawer|eliminar gaveta/i })).toBeTruthy();
+  });
+
+  it('copies the current content through onCopy and confirms with a toast', async () => {
+    const onCopy = vi.fn(okCopy);
+    renderDrawer({ initialContent: 'Secret content', onCopy });
+    fireEvent.click(screen.getByRole('button', { name: /copiar conteúdo|copy content/i }));
+    await waitFor(() => expect(onCopy).toHaveBeenCalledWith('Secret content'));
+    expect(toast.success).toHaveBeenCalledWith(translations['en']['msg.content_copied']);
+  });
+
+  it('reports a refused copy instead of claiming success', async () => {
+    const onCopy = vi.fn(async (): Promise<Result<void>> => ({
+      ok: false,
+      error: { code: 'WRITE_FAILED' as never, message: 'Failed to copy secret' },
+    }));
+    renderDrawer({ initialContent: 'Secret content', onCopy });
+    fireEvent.click(screen.getByRole('button', { name: /copiar conteúdo|copy content/i }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('reports a thrown copy call as a failed copy', async () => {
+    const onCopy = vi.fn(async (): Promise<Result<void>> => {
+      throw new Error('bridge closed');
+    });
+    renderDrawer({ initialContent: 'Secret content', onCopy });
+    fireEvent.click(screen.getByRole('button', { name: /copiar conteúdo|copy content/i }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(translations['en']['msg.copy_failed']));
+  });
+
+  it('disables the copy button while saving', async () => {
+    const onSave = vi.fn(() => new Promise<Result<void>>(() => {}));
+    renderDrawer({ initialTitle: 'T', initialContent: 'C', onSave });
+    fireEvent.change(screen.getByDisplayValue('T'), { target: { value: 'Updated' } });
+    fireEvent.click(screen.getByRole('button', { name: SAVE_DRAWER }));
+    const copyButton = screen.getByRole('button', { name: /copiar conteúdo|copy content/i }) as HTMLButtonElement;
+    expect(copyButton.disabled).toBe(true);
   });
 
   it('leaves straight away on back when the content is clean', () => {

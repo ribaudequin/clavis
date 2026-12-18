@@ -19,6 +19,7 @@ function installStub(): void {
   window.electronAPI = {
     ...window.electronAPI,
     checkUpdate: async () => ({ ok: true, data: null }),
+    copySecret: async () => ({ ok: true, data: undefined }),
     getAppVersion: async () => ({ ok: true, data: '0.0.0-test' }),
   } as Window['electronAPI'];
 }

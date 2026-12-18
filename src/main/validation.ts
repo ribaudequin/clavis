@@ -62,9 +62,17 @@ export const ImportDrawerSchema = z.object({
   token: z.string().uuid('Invalid import token'),
 });
 
+// P1.2 — Text handed to the clipboard. Same code-point ceiling as drawer content:
+// the only text the app copies is drawer content, and an empty string must not
+// overwrite the user's clipboard.
+export const CopySecretSchema = z.object({
+  text: z.string().min(1, 'Text is required').max(MAX_CONTENT_CODE_POINTS, 'Text too large'),
+});
+
 export type CreateDrawerInput = z.infer<typeof CreateDrawerSchema>;
 export type UnlockDrawerInput = z.infer<typeof UnlockDrawerSchema>;
 export type SaveDrawerInput = z.infer<typeof SaveDrawerSchema>;
 export type DeleteDrawerInput = z.infer<typeof DeleteDrawerSchema>;
 export type ExportDrawerInput = z.infer<typeof ExportDrawerSchema>;
 export type ImportDrawerInput = z.infer<typeof ImportDrawerSchema>;
+export type CopySecretInput = z.infer<typeof CopySecretSchema>;

@@ -27,6 +27,7 @@ function buildStub(): Window['electronAPI'] {
     restartApp: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     getAppVersion: async (): Promise<Result<string>> => ({ ok: true, data: '0.0.0' }),
     checkUpdate: async (): Promise<Result<{ tag_name?: string } | null>> => ({ ok: true, data: null }),
+    copySecret: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     onExportDownloadDone: () => () => {},
     onLockRequest: () => () => {},
     reportActivity: async () => ({ ok: true, data: undefined }),

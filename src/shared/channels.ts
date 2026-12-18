@@ -16,6 +16,7 @@ export const CHANNELS = {
   // P1.1 — Activity tick sent by the renderer so the main process can own the
   // idle-lock timer (renderer timers are throttled when the window is hidden).
   ACTIVITY_TICK: 'activity-tick',
+  COPY_SECRET: 'copy-secret',
   RESTART_APP: 'restart-app',
   GET_APP_VERSION: 'get-app-version',
   CHECK_UPDATE: 'check-update',

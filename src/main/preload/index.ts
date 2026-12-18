@@ -31,6 +31,7 @@ const api: ElectronAPI = {
   },
   importDrawer: (token: string) => ipcRenderer.invoke(CHANNELS.IMPORT_DRAWER, token),
   reportActivity: () => ipcRenderer.invoke(CHANNELS.ACTIVITY_TICK),
+  copySecret: (text: string) => ipcRenderer.invoke(CHANNELS.COPY_SECRET, text),
   openFile: () => ipcRenderer.invoke(CHANNELS.OPEN_FILE_DIALOG),
   restartApp: () => ipcRenderer.invoke(CHANNELS.RESTART_APP),
   getAppVersion: () => ipcRenderer.invoke(CHANNELS.GET_APP_VERSION),

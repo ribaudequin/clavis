@@ -57,6 +57,7 @@ function buildBridge(): ElectronAPI {
     restartApp: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     getAppVersion: async (): Promise<Result<string>> => ({ ok: true, data: '0.0.0-test' }),
     checkUpdate: async (): Promise<Result<{ tag_name?: string } | null>> => ({ ok: true, data: null }),
+    copySecret: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     // HYG-24 — The export download's outcome. No test here exports anything, so the
     // listener is a no-op that hands back the unsubscribe the renderer calls on unmount.
     onExportDownloadDone: () => () => {},

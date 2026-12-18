@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import { randomUUID } from 'crypto';
-import { app } from 'electron';
+import { app, clipboard } from 'electron';
 import type { Dialog } from 'electron';
 import type { ClientRequest } from 'http';
 import https from 'https';
@@ -31,6 +31,7 @@ import {
   DrawerIdSchema,
   ExportDrawerSchema,
   ImportDrawerSchema,
+  CopySecretSchema,
 } from './validation.js';
 import { Result, ErrorCode, DrawerListItem, EncryptedDrawer } from '../shared/types.js';
 import { CHANNELS } from '../shared/channels.js';
@@ -73,6 +74,45 @@ const CHECK_UPDATE_MAX_BODY_CHARS = 256 * 1024;
 export function clearImportTimers(): void {
   importTimers.forEach((t) => clearTimeout(t));
   importTimers.length = 0;
+}
+
+// P1.2 — Clipboard auto-clear. The clipboard is owned by the main process: a
+// renderer timer is throttled when the window is hidden and `navigator.clipboard`
+// is not available to every surface. One pending clear at a time; a new copy
+// replaces the previous timer, and the clear only runs if the clipboard still
+// holds the copied text (so a later copy made elsewhere is never erased).
+export const COPY_SECRET_CLEAR_MS = 30_000;
+
+let copySecretTimer: NodeJS.Timeout | null = null;
+let lastCopiedSecret: string | null = null;
+
+function cancelCopySecretTimer(): void {
+  if (copySecretTimer !== null) {
+    clearTimeout(copySecretTimer);
+    copySecretTimer = null;
+  }
+}
+
+async function clearClipboardIfStillSecret(): Promise<void> {
+  const secret = lastCopiedSecret;
+  lastCopiedSecret = null;
+  if (secret === null) return;
+  try {
+    // Electron 44's clipboard typings expose readText() as async; awaiting the
+    // value works for both the real promise and a synchronous test stub.
+    if ((await clipboard.readText()) === secret) clipboard.clear();
+  } catch (e) {
+    logger.warn('copy-secret: clipboard clear failed', {
+      error: e instanceof Error ? e.message : String(e),
+    });
+  }
+}
+
+// Called from `will-quit`: cancels the pending timer and clears the clipboard if
+// it still holds the secret, so quitting does not leave the secret behind.
+export async function clearClipboardTimer(): Promise<void> {
+  cancelCopySecretTimer();
+  await clearClipboardIfStillSecret();
 }
 
 // P0.6 — Rate limiting for unlock attempts
@@ -633,6 +673,27 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     deps.onActivity?.();
     return { ok: true, data: undefined };
   });
+
+  ipcMain.handle(CHANNELS.COPY_SECRET, async (_e, text: string): Promise<Result<void>> =>
+    handleValidated(
+      'copy-secret',
+      CopySecretSchema,
+      { text },
+      async (validated) => {
+        cancelCopySecretTimer();
+        clipboard.writeText(validated.text);
+        lastCopiedSecret = validated.text;
+        const secret = validated.text;
+        copySecretTimer = setTimeout(() => {
+          copySecretTimer = null;
+          if (lastCopiedSecret === secret) void clearClipboardIfStillSecret();
+        }, COPY_SECRET_CLEAR_MS);
+        logger.info('Secret copied to clipboard', { length: validated.text.length });
+        return { ok: true, data: undefined };
+      },
+      { code: ErrorCode.WRITE_FAILED, message: 'Failed to copy secret' },
+    ),
+  );
 
   ipcMain.handle(CHANNELS.GET_APP_VERSION, async (): Promise<Result<string>> => {
     return { ok: true, data: app.getVersion() };
