@@ -25,8 +25,8 @@ export const UnlockDrawerSchema = z.object({
 
 // Sanity bounds only — the strong policy is a create-time rule, and both of these
 // schemas are read as "what may arrive" rather than "what a new password must be".
-// There is no change-password channel in CHANNELS, so a save can only re-use the
-// password that already opens the drawer, and drawers created before the
+// A save can only re-use the password that already opens the drawer (the change
+// path has its own schema and re-encrypts), and drawers created before the
 // 12-character rule still open with 8-character passwords. Enforcing the policy here
 // would strand exactly those users: they could unlock a drawer and then not save it,
 // which is SEC-02 reopening. Unlock has the same reason from the other side — a legacy
@@ -41,6 +41,23 @@ export const SaveDrawerSchema = z.object({
   // ErrorCode, not on this string.
   content: z.string().max(MAX_CONTENT_CODE_POINTS, `Content too large (max ${MAX_CONTENT_CODE_POINTS.toLocaleString('en-US')} code points)`),
 });
+
+export const SAME_PASSWORD_MESSAGE = 'New password must be different from the current password';
+
+export const ChangeDrawerPasswordSchema = z
+  .object({
+    id: z.string().uuid('Invalid drawer ID'),
+    currentPassword: z.string().min(1, 'Current password is required').max(128, 'Password too long'),
+    newPassword: z
+      .string()
+      .max(128, 'Password too long')
+      .refine(isPasswordCompliant, { message: describePasswordPolicy() }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.newPassword === data.currentPassword) {
+      ctx.addIssue({ code: 'custom', path: ['newPassword'], message: SAME_PASSWORD_MESSAGE });
+    }
+  });
 
 export const DeleteDrawerSchema = z.object({
   id: z.string().uuid('Invalid drawer ID'),
@@ -72,6 +89,7 @@ export const CopySecretSchema = z.object({
 export type CreateDrawerInput = z.infer<typeof CreateDrawerSchema>;
 export type UnlockDrawerInput = z.infer<typeof UnlockDrawerSchema>;
 export type SaveDrawerInput = z.infer<typeof SaveDrawerSchema>;
+export type ChangeDrawerPasswordInput = z.infer<typeof ChangeDrawerPasswordSchema>;
 export type DeleteDrawerInput = z.infer<typeof DeleteDrawerSchema>;
 export type ExportDrawerInput = z.infer<typeof ExportDrawerSchema>;
 export type ImportDrawerInput = z.infer<typeof ImportDrawerSchema>;

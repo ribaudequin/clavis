@@ -8,6 +8,7 @@ const api: ElectronAPI = {
   unlockDrawer: (id: string, password: string) => ipcRenderer.invoke(CHANNELS.UNLOCK_DRAWER, id, password),
   getUnlockDelay: (id: string) => ipcRenderer.invoke(CHANNELS.GET_UNLOCK_DELAY, id),
   saveDrawer: (id: string, password: string, title: string, content: string) => ipcRenderer.invoke(CHANNELS.SAVE_DRAWER, id, password, title, content),
+  changeDrawerPassword: (id: string, currentPassword: string, newPassword: string) => ipcRenderer.invoke(CHANNELS.CHANGE_DRAWER_PASSWORD, id, currentPassword, newPassword),
   deleteDrawer: (id: string) => ipcRenderer.invoke(CHANNELS.DELETE_DRAWER, id),
   exportDrawer: (id: string) => ipcRenderer.invoke(CHANNELS.EXPORT_DRAWER, id),
   // HYG-24 — The one push the app has: the renderer has to learn that the export

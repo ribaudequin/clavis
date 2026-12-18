@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, act, within } from '@testing-library/react';
 
 beforeEach(() => {
   cleanup();
@@ -53,6 +53,8 @@ function renderDrawer(overrides: Partial<React.ComponentProps<typeof ViewDrawer>
     initialTitle: 'My Drawer',
     initialContent: 'Hello',
     onSave: vi.fn(okSave),
+    onChangePassword: vi.fn(async (): Promise<Result<void>> => ({ ok: true, data: undefined })),
+    onPasswordChanged: vi.fn(),
     onDelete: vi.fn(okDelete),
     onLocked: vi.fn(),
     onVerifyPassword: vi.fn(async (): Promise<Result<boolean>> => ({ ok: true, data: true })),
@@ -127,6 +129,37 @@ describe('ViewDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: SAVE_DRAWER }));
     const copyButton = screen.getByRole('button', { name: /copiar conteúdo|copy content/i }) as HTMLButtonElement;
     expect(copyButton.disabled).toBe(true);
+  });
+
+  it('opens the change-password dialog and uses the new password for later saves', async () => {
+    const onChangePassword = vi.fn(async (): Promise<Result<void>> => ({ ok: true, data: undefined }));
+    const onPasswordChanged = vi.fn();
+    const onSave = vi.fn(okSave);
+    renderDrawer({ onChangePassword, onPasswordChanged, onSave, initialTitle: 'T', initialContent: 'C' });
+
+    fireEvent.click(screen.getByRole('button', { name: /alterar palavra-passe|change password/i }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/palavra-passe atual|current password/i), { target: { value: 'Old!Password123' } });
+    fireEvent.change(screen.getByLabelText(/^nova palavra-passe$|^new password$/i), { target: { value: 'New!Password456' } });
+    fireEvent.change(screen.getByLabelText(/confirmar palavra-passe|confirm password/i), { target: { value: 'New!Password456' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^alterar palavra-passe$|^change password$/i }));
+
+    await waitFor(() => expect(onPasswordChanged).toHaveBeenCalledWith('New!Password456'));
+    expect(onChangePassword).toHaveBeenCalledWith('1', 'Old!Password123', 'New!Password456');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.change(screen.getByDisplayValue('T'), { target: { value: 'Updated' } });
+    await fireEvent.click(screen.getByRole('button', { name: SAVE_DRAWER }));
+    expect(onSave).toHaveBeenCalledWith('1', 'New!Password456', 'Updated', 'C');
+  });
+
+  it('disables the change-password action while saving', async () => {
+    const onSave = vi.fn(() => new Promise<Result<void>>(() => {}));
+    renderDrawer({ initialTitle: 'T', initialContent: 'C', onSave });
+    fireEvent.change(screen.getByDisplayValue('T'), { target: { value: 'Updated' } });
+    fireEvent.click(screen.getByRole('button', { name: SAVE_DRAWER }));
+    const changeButton = screen.getByRole('button', { name: /alterar palavra-passe|change password/i }) as HTMLButtonElement;
+    expect(changeButton.disabled).toBe(true);
   });
 
   it('leaves straight away on back when the content is clean', () => {

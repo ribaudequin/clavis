@@ -296,11 +296,12 @@ describe('password policy', () => {
     });
   });
 
-  // SEC-02 — the reason the policy is create-only. CHANNELS has no change-password
-  // member, so a save re-uses the password that already opens the drawer, and drawers
-  // created before the 12-character rule still open with 8-character passwords. A
-  // policy on either of these two schemas would leave those users able to unlock a
-  // drawer and unable to save into it.
+  // SEC-02 — the reason the policy applies to new passwords only. A save re-uses the
+  // password that already opens the drawer (change-password has its own schema and
+  // applies the policy to the new password only), and drawers created before the
+  // 12-character rule still open with 8-character passwords. A policy on either of
+  // these two schemas would leave those users able to unlock a drawer and unable to
+  // save into it.
   describe('save and unlock hold sanity bounds only', () => {
     const LEGACY_PASSWORD = 'oldpass1';
     const LEGACY_ID = '123e4567-e89b-12d3-a456-426614174000';

@@ -172,8 +172,8 @@ export type UnlockResult =
 //
 // This union once carried 'password_too_weak' as well, and two tests asserted it. It
 // was unreachable: saveDrawer never consulted the password policy and never will,
-// because a save re-uses the password that already opens the drawer and there is no
-// change-password channel to supply a new one (reason recorded on SaveDrawerSchema).
+// because a save re-uses the password that already opens the drawer; the change-password
+// path has its own function and schema (reason recorded on SaveDrawerSchema).
 export type SaveFailureReason =
   | 'invalid_id'
   | 'wrong_password'
@@ -841,6 +841,103 @@ export async function saveDrawer(
     return { ok: false, reason: 'write_failed' };
   }
   });
+}
+
+// P2.5 — Change a drawer's password by re-encrypting its current content under the
+// new password. Verification reuses unlockDrawer (same decryption, KDF metadata and
+// error reasons as an unlock), and the whole read-verify-write runs under the same
+// per-drawer lock as save/delete/import so a concurrent save cannot be overwritten.
+// atomicWrite rotates the backups, so the previous ciphertext remains recoverable with
+// the old password until normal rotation removes it.
+export type ChangeDrawerPasswordFailureReason =
+  | UnlockFailureReason
+  | 'same_password'
+  | 'weak_password'
+  | 'write_failed';
+
+export type ChangeDrawerPasswordResult =
+  | { ok: true }
+  | { ok: false; reason: ChangeDrawerPasswordFailureReason };
+
+export async function changeDrawerPassword(
+  id: string,
+  currentPassword: string | Buffer,
+  newPassword: string | Buffer
+): Promise<ChangeDrawerPasswordResult> {
+  const currentBuffer = Buffer.isBuffer(currentPassword) ? Buffer.from(currentPassword) : Buffer.from(currentPassword, 'utf8');
+  const newBuffer = Buffer.isBuffer(newPassword) ? Buffer.from(newPassword) : Buffer.from(newPassword, 'utf8');
+  try {
+    if (!isValidId(id)) return { ok: false, reason: 'invalid_id' };
+    if (currentBuffer.equals(newBuffer)) return { ok: false, reason: 'same_password' };
+    if (!isPasswordCompliant(newBuffer)) return { ok: false, reason: 'weak_password' };
+
+    return await withDrawerLock(id, async () => {
+      const unlocked = await unlockDrawer(id, currentBuffer);
+      if (!unlocked.ok) return unlocked;
+
+      const filePath = getDrawerFilePath(id);
+      let drawer: EncryptedDrawer;
+      try {
+        const stat = await fs.stat(filePath);
+        if (stat.size > MAX_DRAWER_FILE_SIZE) {
+          logger.warn('Change password refused: drawer file exceeds max size', { id, size: stat.size });
+          return { ok: false, reason: 'too_large' };
+        }
+        const content = await fs.readFile(filePath, 'utf8');
+        const parsed = EncryptedDrawerSchema.safeParse(JSON.parse(content));
+        if (!parsed.success) return { ok: false, reason: 'corrupt_metadata' };
+        drawer = parsed.data;
+      } catch (e) {
+        logger.warn('Change password failed: drawer unreadable or invalid JSON', {
+          id,
+          error: e instanceof Error ? e.message : String(e),
+        });
+        return { ok: false, reason: 'read_failed' };
+      }
+
+      let encrypted: Awaited<ReturnType<typeof encrypt>>;
+      try {
+        encrypted = await encrypt(unlocked.data.content, newBuffer);
+      } catch (e) {
+        if (e instanceof KdfBackendUnavailableError) {
+          logger.warn('Change password failed: KDF backend unavailable', { id, backend: e.algorithm });
+          return { ok: false, reason: 'kdf_backend_unavailable' };
+        }
+        if (e instanceof ContentTooLargeError) {
+          logger.warn('Change password failed: content exceeds max size', { id });
+          return { ok: false, reason: 'too_large' };
+        }
+        throw e;
+      }
+
+      const updatedDrawer: EncryptedDrawer = {
+        ...drawer,
+        updatedAt: Date.now(),
+        encryptedData: encrypted.encryptedData,
+        salt: encrypted.salt,
+        iv: encrypted.iv,
+        authTag: encrypted.authTag,
+        // Same rule as createDrawer: a new password gets fresh KDF parameters and
+        // records the backend that actually derived the key.
+        keyDerivation: {
+          algorithm: encrypted.algorithm,
+          iterations: 3,
+          memory: DEFAULT_MEMORY_COST,
+          parallelism: 4,
+        },
+      };
+
+      await atomicWrite(filePath, JSON.stringify(updatedDrawer, null, 2));
+      logger.info('Drawer password changed', { id });
+      return { ok: true };
+    });
+  } catch (e) {
+    logger.error('Change password failed', { id, error: e instanceof Error ? e.message : String(e) });
+    return { ok: false, reason: 'write_failed' };
+  } finally {
+    currentBuffer.fill(0);
+    newBuffer.fill(0);
+  }
 }
 
 export async function deleteDrawer(id: string): Promise<DeleteDrawerResult> {

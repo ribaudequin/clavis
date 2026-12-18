@@ -103,6 +103,7 @@ function buildStub(): Window['electronAPI'] {
     // not about the countdown.
     getUnlockDelay: async (): Promise<Result<number>> => ({ ok: true, data: 0 }),
     saveDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
+    changeDrawerPassword: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     deleteDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
     exportDrawer: async (): Promise<Result<{ token: string; content: string }>> => ({ ok: true, data: { token: 'test-token', content: '' } }),
     importDrawer: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
