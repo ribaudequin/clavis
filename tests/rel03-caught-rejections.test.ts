@@ -24,6 +24,7 @@ const DRAWER: DrawerListItem = {
   // A valid nine-colour icon, so the card renders through its normal path.
   iconData:
     '["rgb(1,2,3)","rgb(4,5,6)","rgb(7,8,9)","rgb(10,11,12)","rgb(13,14,15)","rgb(16,17,18)","rgb(19,20,21)","rgb(22,23,24)","rgb(25,26,27)"]',
+  updatedAt: 1,
 };
 
 function buildStub(): Window['electronAPI'] {

@@ -462,6 +462,7 @@ export async function listDrawers(): Promise<ListDrawersResult> {
           id: parsed.data.id,
           title: parsed.data.title,
           iconData: parsed.data.iconData,
+          updatedAt: parsed.data.updatedAt,
         });
       } catch (e) {
         logger.error('listDrawers read failed', { file, error: e instanceof Error ? e.message : String(e) });

@@ -88,6 +88,7 @@ describe('store module', () => {
     const found = drawers.find((d) => d.id === a.id);
     expect(found?.title).toBe('Gaveta A');
     expect(found?.iconData).toBe(a.iconData);
+    expect(found?.updatedAt).toBe(a.updatedAt);
     expect(found?.iconData).toContain('rgb(');
   });
 
