@@ -6,6 +6,16 @@ import { CHANNELS } from '../shared/channels.js';
 // activity ticks; this module owns the clock and pushes the lock signal.
 export const IDLE_LOCK_MS = 5 * 60_000;
 
+// The e2e suite shortens the timeout through this environment variable; anything
+// invalid (or unset) falls back to the 5 minute default. A shorter lock is never
+// weaker security, and the value is local to the launched process.
+export function idleLockTimeoutMs(): number {
+  const raw = process.env.CLAVIS_IDLE_LOCK_MS;
+  if (!raw) return IDLE_LOCK_MS;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : IDLE_LOCK_MS;
+}
+
 // Structural types instead of Electron's: the controller only needs `on` and
 // `send`, and keeping them structural lets the unit tests drive plain EventEmitters.
 export interface IdleLockWindow {
@@ -35,7 +45,7 @@ export interface IdleLockController {
 }
 
 export function startIdleLock(deps: IdleLockDeps): IdleLockController {
-  const timeoutMs = deps.timeoutMs ?? IDLE_LOCK_MS;
+  const timeoutMs = deps.timeoutMs ?? idleLockTimeoutMs();
   let timer: NodeJS.Timeout | null = null;
 
   function disarm(): void {

@@ -62,6 +62,8 @@ export const UI = {
   back: /^(←\s*)?(back|voltar)$/i,
   saveAndLeave: /^(save and leave|guardar e sair)$/i,
   discardAndLeave: /^(discard and leave|descartar e sair)$/i,
+  unlock: /^(unlock|desbloquear)$/i,
+  lockedTitle: /^(drawer locked|gaveta bloqueada)$/i,
 } as const;
 
 // Where the main process records what happened to each download, so a failed export
@@ -104,7 +106,12 @@ export function removeDir(dir: string): void {
   }
 }
 
-export async function launchIsolated(): Promise<IsolatedApp> {
+export interface LaunchOptions {
+  /** Extra environment variables for the launched app (e.g. a test timeout override). */
+  env?: Record<string, string>;
+}
+
+export async function launchIsolated(options: LaunchOptions = {}): Promise<IsolatedApp> {
   const target = resolveTarget();
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clavis-e2e-profile-'));
   const downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clavis-e2e-download-'));
@@ -116,9 +123,12 @@ export async function launchIsolated(): Promise<IsolatedApp> {
     // Record<string, string | undefined> and Electron wants Record<string, string> — passing
     // it through unchanged is a type error, and `as` would paper over entries that really
     // are undefined.
-    env: Object.fromEntries(
-      Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)
-    ),
+    env: {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+      ),
+      ...options.env,
+    },
   });
   const window = await app.firstWindow();
   await window.waitForLoadState('domcontentloaded');
