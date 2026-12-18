@@ -26,9 +26,9 @@ export interface IdleLockDeps {
 export interface IdleLockController {
   /** Resets the idle timer (called for every activity tick from the renderer). */
   noteActivity: () => void;
-  /** Sends the lock signal now and disarms the timer. */
+  /** Sends the lock signal now; the idle timer stays armed if it was armed. */
   lockNow: () => void;
-  /** Attaches the minimize/hide lock signals to a (possibly recreated) window. */
+  /** Attaches the minimize/hide signals: these reset the idle timer, not lock at once. */
   watchWindow: (win: IdleLockWindow) => void;
   /** Clears the pending timer (quit/tests). */
   dispose: () => void;
@@ -45,29 +45,45 @@ export function startIdleLock(deps: IdleLockDeps): IdleLockController {
     }
   }
 
-  function lockNow(): void {
+  function arm(): void {
     disarm();
+    timer = setTimeout(() => {
+      timer = null;
+      sendLock();
+      // Keep the clock armed after a timeout so a screen left locked/suspended
+      // (or a window left minimized/hidden) is locked again on the next period.
+      arm();
+    }, timeoutMs);
+  }
+
+  function sendLock(): void {
     const win = deps.getWindow();
     win?.webContents.send(CHANNELS.LOCK_REQUEST);
   }
 
+  function lockNow(): void {
+    const wasArmed = timer !== null;
+    sendLock();
+    // The idle clock does not stop at a lock signal: a screen locked or suspended
+    // (or a window left minimized/hidden) must still lock when the period expires.
+    if (wasArmed) arm();
+  }
+
+  // Minimize/hide must not close a clean drawer at once; it only restarts the
+  // idle clock, so a window left minimized/hidden locks when the period expires.
   function noteActivity(): void {
-    disarm();
-    timer = setTimeout(() => {
-      timer = null;
-      lockNow();
-    }, timeoutMs);
+    arm();
   }
 
   deps.powerMonitor.on('lock-screen', lockNow);
   deps.powerMonitor.on('suspend', lockNow);
 
   return {
-    noteActivity,
+    noteActivity: arm,
     lockNow,
     watchWindow: (win) => {
-      win.on('minimize', lockNow);
-      win.on('hide', lockNow);
+      win.on('minimize', noteActivity);
+      win.on('hide', noteActivity);
     },
     dispose: disarm,
   };

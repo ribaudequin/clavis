@@ -60,10 +60,13 @@ The counter resets after 2 minutes of inactivity and is cleared on a successful 
 ### Idle lock (P1.1)
 
 - The open drawer locks after **5 minutes without activity** (`IDLE_LOCK_MS`) and at once when the OS
-  reports `lock-screen` or `suspend`, or when the window is minimized or hidden. The timer and the signals
-  live in the main process (`src/main/idle-lock.ts`); the renderer only forwards throttled activity ticks
-  (`activity-tick`, no content) and listens for the `lock-request` push. A renderer-only timer would be
-  throttled while the window is hidden.
+  reports `lock-screen` or `suspend`. Minimizing or hiding the window does **not** lock at once (a clean
+  drawer stays open); it only restarts the idle clock, so a window left minimized/hidden locks when the
+  period expires. The clock stays armed after a lock signal, so a screen left locked/suspended or a window
+  left minimized/hidden locks again on the next period. The timer and the signals live in the main process
+  (`src/main/idle-lock.ts`); the renderer only forwards throttled activity ticks (`activity-tick`, no
+  content) and listens for the `lock-request` push. A renderer-only timer would be throttled while the
+  window is hidden.
 - A clean drawer closes on lock: `viewState` is cleared and the password ref is set to `null`. A drawer with
   unsaved edits shows an opaque lock screen instead of the title and content; the edits stay in React memory
   and reappear only after the drawer password is verified through the normal `unlock-drawer` path (same rate

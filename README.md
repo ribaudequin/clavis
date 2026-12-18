@@ -113,7 +113,7 @@ Each release publishes 7 files:
 
 ### Automatic Lock
 
-An open drawer locks after 5 minutes without activity and when the screen locks, the app is suspended, or the window is minimized/hidden. A clean drawer closes; unsaved edits are hidden behind a lock screen and need the drawer password to show again.
+An open drawer locks after 5 minutes without activity and at once when the screen locks or the app is suspended. Minimizing or hiding the window only restarts the idle clock, so a window left minimized/hidden locks after 5 minutes. A clean drawer closes on lock; unsaved edits are hidden behind a lock screen and need the drawer password to show again.
 
 ### Exporting and Importing a Drawer
 
