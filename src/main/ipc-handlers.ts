@@ -85,6 +85,10 @@ export const COPY_SECRET_CLEAR_MS = 30_000;
 
 let copySecretTimer: NodeJS.Timeout | null = null;
 let lastCopiedSecret: string | null = null;
+// Bumped on every new copy. A pending clear captures the value before it awaits
+// `clipboard.readText()`; if a new copy started during that await, the clear must
+// not erase the newer text.
+let copySecretGeneration = 0;
 
 function cancelCopySecretTimer(): void {
   if (copySecretTimer !== null) {
@@ -97,10 +101,11 @@ async function clearClipboardIfStillSecret(): Promise<void> {
   const secret = lastCopiedSecret;
   lastCopiedSecret = null;
   if (secret === null) return;
+  const generation = copySecretGeneration;
   try {
-    // Electron 44's clipboard typings expose readText() as async; awaiting the
-    // value works for both the real promise and a synchronous test stub.
-    if ((await clipboard.readText()) === secret) clipboard.clear();
+    if ((await clipboard.readText()) === secret && generation === copySecretGeneration) {
+      clipboard.clear();
+    }
   } catch (e) {
     logger.warn('copy-secret: clipboard clear failed', {
       error: e instanceof Error ? e.message : String(e),
@@ -680,13 +685,13 @@ export function registerIpcHandlers(deps: IpcDeps): void {
       CopySecretSchema,
       { text },
       async (validated) => {
+        copySecretGeneration += 1;
+        await clipboard.writeText(validated.text);
         cancelCopySecretTimer();
-        clipboard.writeText(validated.text);
         lastCopiedSecret = validated.text;
-        const secret = validated.text;
         copySecretTimer = setTimeout(() => {
           copySecretTimer = null;
-          if (lastCopiedSecret === secret) void clearClipboardIfStillSecret();
+          void clearClipboardIfStillSecret();
         }, COPY_SECRET_CLEAR_MS);
         logger.info('Secret copied to clipboard', { length: validated.text.length });
         return { ok: true, data: undefined };
