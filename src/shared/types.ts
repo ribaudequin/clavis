@@ -106,7 +106,13 @@ export interface ElectronAPI {
    * Returns the unsubscribe function.
    */
   onExportDownloadDone: (listener: (result: DownloadResult) => void) => () => void;
+  // P1.1 — The main process asks the open drawer to lock (idle timeout, screen
+  // lock, suspend, window minimise/hide). Returns the unsubscribe function.
+  onLockRequest: (listener: () => void) => () => void;
   importDrawer: (token: string) => Promise<Result<void>>;
+  // P1.1 — Reports user activity so the main process can reset its idle-lock
+  // timer while a drawer is open.
+  reportActivity: () => Promise<Result<void>>;
   openFile: () => Promise<Result<{ token: string; fileName: string } | null>>;
   restartApp: () => Promise<Result<void>>;
   getAppVersion: () => Promise<Result<string>>;

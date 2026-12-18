@@ -30,6 +30,8 @@ function buildStub(): Window['electronAPI'] {
     // HYG-24 — The export download's outcome. No test here exports anything, so the
     // listener is a no-op that hands back the unsubscribe the renderer calls on unmount.
     onExportDownloadDone: () => () => {},
+    onLockRequest: () => () => {},
+    reportActivity: async () => ({ ok: true, data: undefined }),
   };
 }
 
@@ -336,5 +338,37 @@ describe('the New Drawer shortcut', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole('dialog', { name: 'New Drawer' })).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Credits & support' })).toBeTruthy();
+  });
+});
+
+// P1.1 — Clean lock: the main process sends a lock signal while a clean drawer is
+// open; the drawer closes, viewState is cleared and the list is back.
+describe('the idle lock (P1.1)', () => {
+  it('closes a clean drawer when the lock signal arrives', async () => {
+    const DRAWER_ID = '123e4567-e89b-12d3-a456-426614174000';
+    let lockListener: (() => void) | null = null;
+    mockDrawers = [{ id: DRAWER_ID, title: 'Banco Central', iconData: '[]' }];
+    window.electronAPI = {
+      ...buildStub(),
+      unlockDrawer: async () => ({ ok: true, data: { title: 'Banco Central', content: 'Secret content', iconData: '[]' } }),
+      onLockRequest: (listener: () => void) => {
+        lockListener = listener;
+        return () => {
+          lockListener = null;
+        };
+      },
+    };
+
+    render(<HomeScreen />);
+    fireEvent.click(await screen.findByText('Banco Central'));
+    fireEvent.change(await screen.findByLabelText('Password'), { target: { value: 'pw' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByDisplayValue('Secret content')).toBeTruthy();
+    await waitFor(() => expect(lockListener).not.toBeNull());
+
+    act(() => lockListener?.());
+
+    await waitFor(() => expect(screen.queryByDisplayValue('Secret content')).toBeNull());
+    expect(screen.getByText('Banco Central')).toBeTruthy();
   });
 });

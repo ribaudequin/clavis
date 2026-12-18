@@ -111,6 +111,10 @@ Each release publishes 7 files:
 2. Enter the drawer's password
 3. View and edit the contents, then save
 
+### Automatic Lock
+
+An open drawer locks after 5 minutes without activity and when the screen locks, the app is suspended, or the window is minimized/hidden. A clean drawer closes; unsaved edits are hidden behind a lock screen and need the drawer password to show again.
+
 ### Exporting and Importing a Drawer
 
 Export uses the **Export** button on each drawer row in the list — there is no application menu bar.

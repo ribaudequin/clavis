@@ -47,6 +47,8 @@ function renderDrawer(overrides: Partial<React.ComponentProps<typeof ViewDrawer>
     initialContent: 'Hello',
     onSave: vi.fn(okSave),
     onDelete: vi.fn(okDelete),
+    onLocked: vi.fn(),
+    onVerifyPassword: vi.fn(async (): Promise<Result<boolean>> => ({ ok: true, data: true })),
     onBack: vi.fn(),
     ...overrides,
   };
@@ -531,6 +533,88 @@ describe('ViewDrawer', () => {
         bytes: actual.MAX_PLAINTEXT_BYTES,
         equal: actual.MAX_CONTENT_CODE_POINTS === actual.MAX_PLAINTEXT_BYTES,
       }).toEqual({ codePoints: 10_000_000, bytes: 10_000_000, equal: true });
+    });
+  });
+
+  describe('idle lock (P1.1)', () => {
+    let lockListener: (() => void) | null;
+
+    function stubBridge(): void {
+      lockListener = null;
+      (window as unknown as { electronAPI: unknown }).electronAPI = {
+        onLockRequest: (listener: () => void) => {
+          lockListener = listener;
+          return () => {
+            lockListener = null;
+          };
+        },
+        reportActivity: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
+      };
+    }
+
+    function fireLock(): void {
+      act(() => lockListener?.());
+    }
+
+    beforeEach(() => stubBridge());
+    afterEach(() => {
+      delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+    });
+
+    it('closes a clean drawer on a lock signal', () => {
+      const onLocked = vi.fn();
+      renderDrawer({ onLocked });
+
+      fireLock();
+
+      expect(onLocked).toHaveBeenCalledOnce();
+    });
+
+    it('hides a dirty drawer and resumes only with the correct password', async () => {
+      const onLocked = vi.fn();
+      const onVerifyPassword = vi.fn(async (_id: string, candidate: string): Promise<Result<boolean>> => ({
+        ok: true,
+        data: candidate === 'pw',
+      }));
+      renderDrawer({ onLocked, onVerifyPassword });
+      fireEvent.change(screen.getByDisplayValue('My Drawer'), { target: { value: 'Edited secret' } });
+
+      fireLock();
+
+      expect(onLocked).not.toHaveBeenCalled();
+      expect(screen.queryByDisplayValue('Edited secret')).toBeNull();
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      expect(screen.getByText(translations['en']['label.drawer_locked'])).toBeTruthy();
+
+      // Wrong password: error shown, drawer stays hidden.
+      fireEvent.change(screen.getByLabelText(translations['en']['label.password']), { target: { value: 'wrong' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: translations['en']['btn.unlock'] }));
+      });
+      expect(screen.queryByDisplayValue('Edited secret')).toBeNull();
+      expect(screen.getByRole('alert')).toBeTruthy();
+
+      // Correct password: the unsaved edit is still there.
+      fireEvent.change(screen.getByLabelText(translations['en']['label.password']), { target: { value: 'pw' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: translations['en']['btn.unlock'] }));
+      });
+      expect(screen.getByDisplayValue('Edited secret')).toBeTruthy();
+      expect(onVerifyPassword).toHaveBeenCalledWith('1', 'wrong');
+      expect(onVerifyPassword).toHaveBeenCalledWith('1', 'pw');
+    });
+
+    it('defers the lock while a confirmation modal is open', () => {
+      renderDrawer();
+      fireEvent.change(screen.getByDisplayValue('My Drawer'), { target: { value: 'Edited secret' } });
+      fireEvent.click(screen.getByRole('button', { name: BACK_BUTTON }));
+
+      fireLock();
+      expect(screen.queryByDisplayValue('Edited secret')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: CANCEL }));
+      expect(screen.queryByDisplayValue('Edited secret')).toBeNull();
+      expect(screen.getByText(translations['en']['label.drawer_locked'])).toBeTruthy();
     });
   });
 });

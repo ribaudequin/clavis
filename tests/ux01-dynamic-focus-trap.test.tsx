@@ -28,6 +28,8 @@ function buildStub(): Window['electronAPI'] {
     getAppVersion: async (): Promise<Result<string>> => ({ ok: true, data: '0.0.0' }),
     checkUpdate: async (): Promise<Result<{ tag_name?: string } | null>> => ({ ok: true, data: null }),
     onExportDownloadDone: () => () => {},
+    onLockRequest: () => () => {},
+    reportActivity: async () => ({ ok: true, data: undefined }),
   };
 }
 

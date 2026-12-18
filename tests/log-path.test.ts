@@ -71,6 +71,7 @@ vi.mock('electron', () => ({
     static getAllWindows = vi.fn(() => []);
   },
   ipcMain: { handle: vi.fn() },
+  powerMonitor: { on: vi.fn() },
   dialog: { showOpenDialog: vi.fn() },
   shell: { openExternal: vi.fn() },
   Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: vi.fn(() => []) },

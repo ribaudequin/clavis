@@ -3,6 +3,8 @@
 ## Drawers
 - Create: title + password (≥20 chars of any mix, or ≥12 chars with upper, lower, digit and symbol).
 - Unlock: same password.
+- Lock: an open drawer locks after 5 minutes without activity and when the screen locks or the window is
+  minimized. A clean drawer closes; unsaved edits are hidden and need the drawer password to show again.
 - Edit: content + save. Two ceilings apply, and the app says which one refused the save: **10 M characters**
   (code points) and **10 M UTF-8 bytes**. The same count of characters can weigh more than the byte limit allows
   — `ã` is one character and two bytes — so the counter shown next to the editor is not the only limit that matters.

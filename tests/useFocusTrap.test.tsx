@@ -19,6 +19,8 @@ function props(extra: Partial<React.ComponentProps<typeof ViewDrawer>> = {}): Re
     initialContent: 'Body',
     onSave: vi.fn().mockResolvedValue(ok),
     onDelete: vi.fn().mockResolvedValue(ok),
+    onLocked: vi.fn(),
+    onVerifyPassword: vi.fn().mockResolvedValue({ ok: true, data: true }),
     onBack: vi.fn(),
     ...extra,
   };

@@ -69,6 +69,8 @@ function buildStub(): ElectronAPI {
     // HYG-24 — The export download's outcome. No test here exports anything, so the
     // listener is a no-op that hands back the unsubscribe the renderer calls on unmount.
     onExportDownloadDone: () => () => {},
+    onLockRequest: () => () => {},
+    reportActivity: async () => ({ ok: true, data: undefined }),
   };
 }
 

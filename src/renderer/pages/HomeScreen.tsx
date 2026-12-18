@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
-import { DrawerListItem, EncryptedDrawer, ElectronAPI, ErrorCode } from '../../shared/types';
+import { DrawerListItem, EncryptedDrawer, ElectronAPI, ErrorCode, Result } from '../../shared/types';
 import { SkeletonLoaders } from '../components/SkeletonLoader';
 import { t, tError } from '../../i18n';
 import { toast } from 'react-hot-toast';
@@ -368,6 +368,22 @@ function HomeScreen(): React.JSX.Element {
     return api().deleteDrawer(id);
   }
 
+  // P1.1 — Resume a locked dirty drawer: the normal unlock path checks the password
+  // (rate limiter included); a wrong password is an error, and a missing drawer is
+  // not a valid resume either.
+  async function handleVerifyPassword(id: string, candidate: string): Promise<Result<boolean>> {
+    const result = await api().unlockDrawer(id, candidate);
+    if (!result.ok) return result;
+    return { ok: true, data: result.data !== null };
+  }
+
+  function handleLocked(): void {
+    // UX-07 — The password ref must be cleared on this path too, not only on Back.
+    viewPasswordRef.current = null;
+    setViewState(null);
+    reportFailure(loadDrawers(), t('msg.error_load_drawers'));
+  }
+
 if (viewState) {
     const password = viewPasswordRef.current;
     return (
@@ -379,6 +395,8 @@ if (viewState) {
           initialContent={viewState.content}
           onSave={handleSaveDrawer}
           onDelete={handleDeleteDrawer}
+          onLocked={handleLocked}
+          onVerifyPassword={handleVerifyPassword}
           onBack={() => {
             // UX-07 — Clear password ref on unmount; it never lived in React state.
             viewPasswordRef.current = null;

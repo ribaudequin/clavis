@@ -57,7 +57,23 @@ Progressive delays on failed unlock attempts, tracked per drawer in memory (`ipc
 
 The counter resets after 2 minutes of inactivity and is cleared on a successful unlock. This is in-memory only — it does not survive an app restart.
 
+### Idle lock (P1.1)
+
+- The open drawer locks after **5 minutes without activity** (`IDLE_LOCK_MS`) and at once when the OS
+  reports `lock-screen` or `suspend`, or when the window is minimized or hidden. The timer and the signals
+  live in the main process (`src/main/idle-lock.ts`); the renderer only forwards throttled activity ticks
+  (`activity-tick`, no content) and listens for the `lock-request` push. A renderer-only timer would be
+  throttled while the window is hidden.
+- A clean drawer closes on lock: `viewState` is cleared and the password ref is set to `null`. A drawer with
+  unsaved edits shows an opaque lock screen instead of the title and content; the edits stay in React memory
+  and reappear only after the drawer password is verified through the normal `unlock-drawer` path (same rate
+  limiter). A lock signal that arrives while saving, deleting or a confirmation modal is open runs when the
+  operation settles.
+- **Limitation:** the drawer plaintext already lives in the renderer while open, so the lock is a UI and
+  inactivity control, not a memory-encryption boundary; the main process cannot zero the renderer heap.
+
 ### Input validation and IPC
+
 
 - **All IPC handlers validate their arguments with Zod** (`.parse()`) in the main process.
 - **UUID validation** on every handler that accepts a drawer ID (`store.ts`).
