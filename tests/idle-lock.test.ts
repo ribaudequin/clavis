@@ -116,6 +116,16 @@ describe('idle lock (main process)', () => {
     },
   );
 
+  it('does not start the idle clock on minimize when no drawer has reported activity', () => {
+    start();
+
+    win?.emit('minimize');
+    win?.emit('hide');
+    vi.advanceTimersByTime(IDLE_LOCK_MS * 2);
+
+    expect(sentCount()).toBe(0);
+  });
+
   it('restarts the idle clock on minimize so a left-minimized window still locks', () => {
     start();
     controller?.noteActivity();
