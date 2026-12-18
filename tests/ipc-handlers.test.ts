@@ -26,6 +26,7 @@ vi.mock('../src/main/store.js', async (importOriginal) => {
     createDrawer: vi.fn(),
     unlockDrawer: vi.fn(),
     saveDrawer: vi.fn(),
+    changeDrawerPassword: vi.fn(),
     deleteDrawer: vi.fn(),
     readDrawerRaw: vi.fn(),
     importDrawerRaw: vi.fn(),
@@ -90,6 +91,7 @@ const API_BY_CHANNEL = {
   [CHANNELS.UNLOCK_DRAWER]: 'unlockDrawer',
   [CHANNELS.GET_UNLOCK_DELAY]: 'getUnlockDelay',
   [CHANNELS.SAVE_DRAWER]: 'saveDrawer',
+  [CHANNELS.CHANGE_DRAWER_PASSWORD]: 'changeDrawerPassword',
   [CHANNELS.DELETE_DRAWER]: 'deleteDrawer',
   [CHANNELS.EXPORT_DRAWER]: 'exportDrawer',
   // Push channels: the renderer subscribes to them; there is no handler here —
@@ -1726,6 +1728,7 @@ describe('IPC handlers', () => {
         CHANNELS.UNLOCK_DRAWER,
         CHANNELS.GET_UNLOCK_DELAY,
         CHANNELS.SAVE_DRAWER,
+        CHANNELS.CHANGE_DRAWER_PASSWORD,
         CHANNELS.DELETE_DRAWER,
         CHANNELS.EXPORT_DRAWER,
         CHANNELS.OPEN_FILE_DIALOG,
@@ -1932,6 +1935,107 @@ describe('IPC handlers', () => {
       await Promise.resolve();
 
       expect(clear).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('change-drawer-password', () => {
+    const CHANGE_ID = '123e4567-e89b-12d3-a456-426614174180';
+    const UNLOCK_SHARED_ID = '123e4567-e89b-12d3-a456-426614174181';
+    const CURRENT = 'Current!Pass123';
+    const NEW = 'New!Password456';
+
+    it('calls the store and returns ok on success', async () => {
+      vi.mocked(store.changeDrawerPassword).mockResolvedValue({ ok: true });
+      const handler = getHandler(CHANNELS.CHANGE_DRAWER_PASSWORD);
+      const result = await handler({}, VALID_UUID, CURRENT, NEW);
+      expect(result).toEqual({ ok: true, data: undefined });
+      expect(store.changeDrawerPassword).toHaveBeenCalledWith(VALID_UUID, CURRENT, NEW);
+    });
+
+    it('refuses the same password with PASSWORD_UNCHANGED and never calls the store', async () => {
+      const handler = getHandler(CHANNELS.CHANGE_DRAWER_PASSWORD);
+      const result = await handler({}, VALID_UUID, CURRENT, CURRENT);
+      expect(result).toMatchObject({ ok: false, error: { code: ErrorCode.PASSWORD_UNCHANGED } });
+      expect(store.changeDrawerPassword).not.toHaveBeenCalled();
+    });
+
+    it('refuses weak and common new passwords with the policy codes', async () => {
+      const handler = getHandler(CHANNELS.CHANGE_DRAWER_PASSWORD);
+      const short = await handler({}, VALID_UUID, CURRENT, 'short');
+      const common = await handler({}, VALID_UUID, CURRENT, 'password password password');
+      expect(short).toMatchObject({ ok: false, error: { code: ErrorCode.PASSWORD_TOO_SHORT } });
+      expect(common).toMatchObject({ ok: false, error: { code: ErrorCode.PASSWORD_TOO_COMMON } });
+      expect(store.changeDrawerPassword).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid id or missing current password as VALIDATION_ERROR', async () => {
+      const handler = getHandler(CHANNELS.CHANGE_DRAWER_PASSWORD);
+      const badId = await handler({}, 'not-a-uuid', CURRENT, NEW);
+      const noCurrent = await handler({}, VALID_UUID, '', NEW);
+      expect(badId).toMatchObject({ ok: false, error: { code: ErrorCode.VALIDATION_ERROR } });
+      expect(noCurrent).toMatchObject({ ok: false, error: { code: ErrorCode.VALIDATION_ERROR } });
+      expect(store.changeDrawerPassword).not.toHaveBeenCalled();
+    });
+
+    it('maps a wrong current password to WRONG_PASSWORD', async () => {
+      vi.mocked(store.changeDrawerPassword).mockResolvedValue({ ok: false, reason: 'wrong_password' });
+      const handler = getHandler(CHANNELS.CHANGE_DRAWER_PASSWORD);
+      const result = await handler({}, VALID_UUID, 'wrong', NEW);
+      expect(result).toMatchObject({ ok: false, error: { code: ErrorCode.WRONG_PASSWORD } });
+    });
+
+    it('shares the unlock queue and rate limiter with unlock attempts', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.mocked(store.changeDrawerPassword).mockResolvedValue({ ok: false, reason: 'wrong_password' });
+        vi.mocked(store.unlockDrawer).mockResolvedValue({ ok: false, reason: 'wrong_password' });
+        const change = getHandler(CHANNELS.CHANGE_DRAWER_PASSWORD);
+        const unlock = getHandler(CHANNELS.UNLOCK_DRAWER);
+
+        // Three failed current-password guesses arm the 1s delay for the next attempt.
+        await change({}, UNLOCK_SHARED_ID, 'wrong', NEW);
+        await change({}, UNLOCK_SHARED_ID, 'wrong', NEW);
+        await change({}, UNLOCK_SHARED_ID, 'wrong', NEW);
+
+        // An unlock on the same id waits for the shared ladder.
+        const pending = watch(unlock({}, UNLOCK_SHARED_ID, 'wrong'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(pending.settled()).toBe(false);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(pending.settled()).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('resets the limiter after a successful change and does not count non-password failures', async () => {
+      vi.useFakeTimers();
+      try {
+        const change = getHandler(CHANNELS.CHANGE_DRAWER_PASSWORD);
+        vi.mocked(store.changeDrawerPassword).mockResolvedValue({ ok: false, reason: 'wrong_password' });
+        await change({}, CHANGE_ID, 'wrong', NEW);
+        await change({}, CHANGE_ID, 'wrong', NEW);
+        vi.mocked(store.changeDrawerPassword).mockResolvedValue({ ok: true });
+        await change({}, CHANGE_ID, CURRENT, NEW);
+
+        // Success cleared the two failures: the next failure is immediate.
+        vi.mocked(store.changeDrawerPassword).mockResolvedValue({ ok: false, reason: 'wrong_password' });
+        const afterSuccess = watch(change({}, CHANGE_ID, 'wrong', NEW));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(afterSuccess.settled()).toBe(true);
+
+        // A write failure never counts as a guess.
+        vi.mocked(store.changeDrawerPassword).mockResolvedValue({ ok: false, reason: 'write_failed' });
+        for (let i = 0; i < 5; i++) {
+          const p = watch(change({}, CHANGE_ID, CURRENT, NEW));
+          await vi.advanceTimersByTimeAsync(0);
+          expect(p.settled()).toBe(true);
+        }
+        const result = await change({}, CHANGE_ID, CURRENT, NEW);
+        expect(result).toMatchObject({ ok: false, error: { code: ErrorCode.WRITE_FAILED } });
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

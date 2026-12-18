@@ -12,6 +12,7 @@ import {
   createDrawer,
   unlockDrawer,
   saveDrawer,
+  changeDrawerPassword,
   deleteDrawer,
   readDrawerRaw,
   importDrawerRaw,
@@ -22,11 +23,13 @@ import {
   ReadDrawerRawResult,
   DeleteDrawerResult,
 } from './store.js';
-import type { UnlockFailureReason, SaveFailureReason } from './store.js';
+import type { UnlockFailureReason, SaveFailureReason, ChangeDrawerPasswordFailureReason } from './store.js';
 import {
   CreateDrawerSchema,
   UnlockDrawerSchema,
   SaveDrawerSchema,
+  ChangeDrawerPasswordSchema,
+  SAME_PASSWORD_MESSAGE,
   DeleteDrawerSchema,
   DrawerIdSchema,
   ExportDrawerSchema,
@@ -225,6 +228,14 @@ const SAVE_ERRORS: Record<SaveFailureReason, { code: ErrorCode; message: string 
   parse_failed: { code: ErrorCode.INVALID_JSON, message: 'Drawer file is not valid JSON' },
   corrupt_metadata: { code: ErrorCode.INVALID_JSON, message: 'Drawer metadata is corrupted or malformed' },
   write_failed: { code: ErrorCode.WRITE_FAILED, message: 'Failed to save drawer' },
+};
+
+const CHANGE_PASSWORD_ERRORS: Record<ChangeDrawerPasswordFailureReason, { code: ErrorCode; message: string }> = {
+  ...UNLOCK_ERRORS,
+  wrong_password: { code: ErrorCode.WRONG_PASSWORD, message: 'Current password is incorrect' },
+  same_password: { code: ErrorCode.PASSWORD_UNCHANGED, message: 'New password must be different from the current password' },
+  weak_password: { code: ErrorCode.VALIDATION_ERROR, message: 'New password does not meet the password policy' },
+  write_failed: { code: ErrorCode.WRITE_FAILED, message: 'Failed to change drawer password' },
 };
 
 // HYG-22 — The only password-policy issue CreateDrawerSchema can raise: the refine
@@ -455,6 +466,66 @@ export function registerIpcHandlers(deps: IpcDeps): void {
         },
       },
     ),
+  );
+
+  ipcMain.handle(
+    CHANNELS.CHANGE_DRAWER_PASSWORD,
+    async (_e, id: string, currentPassword: string, newPassword: string): Promise<Result<void>> =>
+      handleValidated(
+        'change-drawer-password',
+        ChangeDrawerPasswordSchema,
+        { id, currentPassword, newPassword },
+        async (validated) => {
+          // Shares the unlock queue and rate limiter: the current password is verified
+          // like an unlock, so a wrong guess counts on the same ladder.
+          return withUnlockQueue(validated.id, async () => {
+            const delay = unlockDelayFor(validated.id);
+            if (delay > 0) {
+              logger.warn('Change password rate-limited', { id: validated.id, delayMs: delay });
+              await new Promise((resolve) => setTimeout(resolve, delay));
+            }
+
+            const result = await changeDrawerPassword(validated.id, validated.currentPassword, validated.newPassword);
+            if (!result.ok) {
+              if (result.reason === 'wrong_password') {
+                const state = unlockRateLimits.get(validated.id) || { count: 0, lastAttempt: 0 };
+                state.count += 1;
+                state.lastAttempt = Date.now();
+                unlockRateLimits.set(validated.id, state);
+                logger.warn('Change password failed: incorrect current password', { id: validated.id, attemptCount: state.count });
+              } else {
+                logger.warn('Change password refused', { id: validated.id, reason: result.reason });
+              }
+              const mapped = CHANGE_PASSWORD_ERRORS[result.reason];
+              return { ok: false, error: { code: mapped.code, message: mapped.message } };
+            }
+            unlockRateLimits.delete(validated.id);
+            return { ok: true, data: undefined };
+          });
+        },
+        { code: ErrorCode.WRITE_FAILED, message: 'Failed to change drawer password' },
+        {
+          context: { id },
+          mapZodError: (e) => {
+            const issue = e.issues.find((iss) => iss.path[0] === 'newPassword' && iss.code === 'custom');
+            if (!issue) return null;
+            if (issue.message === SAME_PASSWORD_MESSAGE) {
+              logger.warn('change-drawer-password refused: new password equals current', { id });
+              return {
+                ok: false,
+                error: { code: ErrorCode.PASSWORD_UNCHANGED, message: issue.message },
+              };
+            }
+            logger.warn('change-drawer-password password policy violated', {});
+            const reason = validateVaultPassword(newPassword).reason;
+            const code =
+              reason === 'common' || reason === 'repeated'
+                ? ErrorCode.PASSWORD_TOO_COMMON
+                : ErrorCode.PASSWORD_TOO_SHORT;
+            return { ok: false, error: { code, message: issue.message } };
+          },
+        },
+      ),
   );
 
   ipcMain.handle(CHANNELS.DELETE_DRAWER, async (_e, id: string): Promise<Result<void>> =>

@@ -106,10 +106,9 @@ export const REQUIRED_PASSWORD_CLASSES = Object.freeze({
 /**
  * Whether a password is acceptable for a NEW drawer.
  *
- * The rule is create-time only, deliberately: CHANNELS has no change-password
- * member, so a save can only re-use the password that already opens the drawer,
- * and drawers created before the 12-character rule still open with
- * 8-character passwords. Enforcing the policy on save or unlock would strand
+ * The rule applies to new passwords only (create and change-password), deliberately:
+ * a save can only re-use the password that already opens the drawer, and drawers
+ * created before the 12-character rule still open with 8-character passwords. Enforcing the policy on save or unlock would strand
  * exactly those users.
  */
 export function validateVaultPassword(p: string | Buffer): PasswordValidationResult {

@@ -380,6 +380,14 @@ function HomeScreen(): React.JSX.Element {
     return api().saveDrawer(id, password, title, content);
   }
 
+  async function handleChangeDrawerPassword(
+    id: string,
+    currentPassword: string,
+    newPassword: string
+  ): Promise<Result<void>> {
+    return api().changeDrawerPassword(id, currentPassword, newPassword);
+  }
+
   async function handleDeleteDrawer(id: string): Promise<import('../../shared/types').Result<void>> {
     return api().deleteDrawer(id);
   }
@@ -414,6 +422,8 @@ if (viewState) {
           initialTitle={viewState.title}
           initialContent={viewState.content}
           onSave={handleSaveDrawer}
+          onChangePassword={handleChangeDrawerPassword}
+          onPasswordChanged={(newPassword) => { viewPasswordRef.current = newPassword; }}
           onDelete={handleDeleteDrawer}
           onLocked={handleLocked}
           onVerifyPassword={handleVerifyPassword}

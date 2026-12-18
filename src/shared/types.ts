@@ -7,6 +7,8 @@ export enum ErrorCode {
   PASSWORD_TOO_COMMON = 'PASSWORD_TOO_COMMON',
   DECRYPT_FAILED = 'DECRYPT_FAILED',
   WRONG_PASSWORD = 'WRONG_PASSWORD',
+  // P2.5 — The new password equals the current one; refuse instead of pretending it changed.
+  PASSWORD_UNCHANGED = 'PASSWORD_UNCHANGED',
   WRITE_FAILED = 'WRITE_FAILED',
   FILE_NOT_FOUND = 'FILE_NOT_FOUND',
   INVALID_JSON = 'INVALID_JSON',
@@ -93,6 +95,7 @@ export interface ElectronAPI {
    */
   getUnlockDelay: (id: string) => Promise<Result<number>>;
   saveDrawer: (id: string, password: string, title: string, content: string) => Promise<Result<void>>;
+  changeDrawerPassword: (id: string, currentPassword: string, newPassword: string) => Promise<Result<void>>;
   deleteDrawer: (id: string) => Promise<Result<void>>;
   // UX-06 — Returns token + content; renderer uses token as pendingExports key.
   exportDrawer: (id: string) => Promise<Result<{ token: string; content: string }>>;

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ErrorCode, Result } from '../../shared/types';
 import { MAX_PLAINTEXT_BYTES, MAX_CONTENT_CODE_POINTS, countCodePoints } from '../../shared/limits';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
+import ChangePasswordModal from '../components/ChangePasswordModal';
 import DiscardChangesModal from '../components/DiscardChangesModal';
 import DrawerLockScreen from '../components/DrawerLockScreen';
 import { useIdleLock } from '../hooks/useIdleLock';
@@ -23,6 +24,9 @@ interface ViewDrawerProps {
   initialTitle: string;
   initialContent: string;
   onSave: (id: string, password: string, title: string, content: string) => Promise<Result<void>>;
+  onChangePassword: (id: string, currentPassword: string, newPassword: string) => Promise<Result<void>>;
+  /** Keeps the owning screen's password ref in sync after a change. */
+  onPasswordChanged: (newPassword: string) => void;
   onDelete: (id: string) => Promise<Result<void>>;
   /** P1.1 — Clean lock: close the drawer and drop the password (HomeScreen owns it). */
   onLocked: () => void;
@@ -32,13 +36,17 @@ interface ViewDrawerProps {
   onBack: () => void;
 }
 
-function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, onDelete, onLocked, onVerifyPassword, onCopy, onBack }: ViewDrawerProps): React.JSX.Element {
+function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, onChangePassword, onPasswordChanged, onDelete, onLocked, onVerifyPassword, onCopy, onBack }: ViewDrawerProps): React.JSX.Element {
+  // The password lives in a ref, not state (UX-07); a successful password change
+  // updates this ref so later saves use the new password without remounting.
+  const passwordRef = React.useRef(password);
   const [title, setTitle] = useState(initialTitle);
   const [content, setContent] = useState(initialContent);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
   const [locked, setLocked] = useState(false);
   const [lockError, setLockError] = useState<string | null>(null);
   const [showSpinner, setShowSpinner] = useState(false);
@@ -88,7 +96,7 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
     setSaving(true);
     spinnerTimeoutRef.current = setTimeout(() => setShowSpinner(true), 250);
     try {
-      const result = await onSave(drawerId, password, title, content);
+      const result = await onSave(drawerId, passwordRef.current, title, content);
       if (!result.ok) {
         toast.error(tError(result.error));
         return;
@@ -124,7 +132,7 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
 
   useIdleLock({
     active: !locked,
-    paused: saving || deleting || showDeleteConfirm || showDiscardConfirm,
+    paused: saving || deleting || showDeleteConfirm || showDiscardConfirm || showChangePassword,
     onLock: handleLockRequest,
   });
 
@@ -196,14 +204,14 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
   React.useEffect(() => {
     function onDocumentKeyDown(e: KeyboardEvent): void {
       if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-        if (saving || deleting || locked || showDeleteConfirm || showDiscardConfirm) return;
+        if (saving || deleting || locked || showDeleteConfirm || showDiscardConfirm || showChangePassword) return;
         e.preventDefault();
         void handleSaveRef.current();
       }
     }
     document.addEventListener('keydown', onDocumentKeyDown);
     return () => document.removeEventListener('keydown', onDocumentKeyDown);
-  }, [saving, deleting, locked, showDeleteConfirm, showDiscardConfirm]);
+  }, [saving, deleting, locked, showDeleteConfirm, showDiscardConfirm, showChangePassword]);
 
   // Counted in the two units the ceilings are actually expressed in: code points (what
   // the save schema's .max() counts) and UTF-8 bytes (what encrypt() enforces). Not
@@ -295,6 +303,14 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
           >
             {t('btn.copy_content')}
           </button>
+          <button
+            type="button"
+            onClick={() => setShowChangePassword(true)}
+            disabled={saving || deleting}
+            className="px-3 py-1 text-sm text-gray-600 hover:bg-gray-100 rounded disabled:opacity-50"
+          >
+            {t('btn.change_password')}
+          </button>
         </div>
         <button
           onClick={handleSave}
@@ -319,6 +335,21 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
           onConfirm={doDelete}
           onCancel={() => {
             setShowDeleteConfirm(false);
+            window.focus();
+          }}
+        />
+      )}
+
+      {showChangePassword && (
+        <ChangePasswordModal
+          drawerId={drawerId}
+          onChangePassword={onChangePassword}
+          onChanged={(newPassword) => {
+            passwordRef.current = newPassword;
+            onPasswordChanged(newPassword);
+          }}
+          onClose={() => {
+            setShowChangePassword(false);
             window.focus();
           }}
         />

@@ -4,6 +4,7 @@ export const CHANNELS = {
   UNLOCK_DRAWER: 'unlock-drawer',
   GET_UNLOCK_DELAY: 'get-unlock-delay',
   SAVE_DRAWER: 'save-drawer',
+  CHANGE_DRAWER_PASSWORD: 'change-drawer-password',
   DELETE_DRAWER: 'delete-drawer',
   EXPORT_DRAWER: 'export-drawer',
   // Push channels: the renderer has to know when the export download ended (so it
