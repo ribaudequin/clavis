@@ -68,6 +68,10 @@ was dropped because it isn't offline — see "Alternatives considered" below.
 - **Enforcement:** `CreateDrawerSchema` and `createDrawer` still go through
   `isPasswordCompliant`; `CreateDrawerModal` calls the same shared module
   before submitting.
+- **Bundle:** the list stays inline in the lazy `CreateDrawerModal` chunk (~799 kB
+  minified / ~406 kB gzip), loaded only when the modal opens. `vite.config.mts`
+  sets `chunkSizeWarningLimit: 900` with a comment; a separate asset was rejected
+  because it would need async loading and risks `file://`/CSP fetch issues.
 - **Feedback:** new `ErrorCode.PASSWORD_TOO_COMMON` with `msg.password_too_common`
   / `error.password_too_common` in both locales (en, pt-PT). The IPC handler
   maps `common`/`repeated` to that code and keeps `PASSWORD_TOO_SHORT` for

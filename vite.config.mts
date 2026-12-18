@@ -31,7 +31,11 @@ export default defineConfig({
         },
       },
     },
-    chunkSizeWarningLimit: 500,
+    // 900 kB: the lazy CreateDrawerModal chunk carries the bundled SecLists
+    // common-password list (~870 kB source, ~799 kB minified / ~406 kB gzip) and
+    // loads only when the modal opens. No other chunk is close to 500 kB, so a
+    // real regression elsewhere still warns.
+    chunkSizeWarningLimit: 900,
   },
   clearScreen: false,
 });
