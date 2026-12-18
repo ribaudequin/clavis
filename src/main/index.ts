@@ -204,10 +204,19 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('will-quit', () => {
+// P1.2 — Electron 44's clipboard API is async, so `will-quit` waits for the
+// clipboard clear before the process exits. The flag stops the re-entered event
+// from being delayed again.
+let quitClipboardHandled = false;
+app.on('will-quit', (event) => {
   clearImportTimers();
   idleLock?.dispose();
-  void clearClipboardTimer();
+  if (quitClipboardHandled) return;
+  event.preventDefault();
+  void clearClipboardTimer().finally(() => {
+    quitClipboardHandled = true;
+    app.quit();
+  });
 });
 
 app.on('activate', () => {

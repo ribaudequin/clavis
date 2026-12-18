@@ -6,7 +6,7 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: vi.fn() },
   app: { quit: vi.fn(), getVersion: vi.fn(), relaunch: vi.fn() },
   // P1.2 — the clipboard the copy-secret handler writes to and clears.
-  clipboard: { writeText: vi.fn(), readText: vi.fn(() => ''), clear: vi.fn() },
+  clipboard: { writeText: vi.fn(() => Promise.resolve()), readText: vi.fn(() => Promise.resolve('')), clear: vi.fn() },
 }));
 
 vi.mock('https', () => ({
@@ -1813,13 +1813,17 @@ describe('IPC handlers', () => {
 
     beforeEach(async () => {
       vi.useFakeTimers();
-      writeText.mockClear();
+      writeText.mockReset();
+      writeText.mockResolvedValue(undefined);
       readText.mockReset();
       clear.mockClear();
       await clearClipboardTimer();
     });
 
     afterEach(async () => {
+      // A race test may leave `readText` on a pending promise; resolve it so the
+      // cleanup clear cannot hang.
+      readText.mockReturnValue('');
       await clearClipboardTimer();
       vi.useRealTimers();
     });
@@ -1897,6 +1901,37 @@ describe('IPC handlers', () => {
       vi.advanceTimersByTime(COPY_SECRET_CLEAR_MS);
       await Promise.resolve();
       expect(clear).toHaveBeenCalledOnce();
+    });
+
+    it('reports a failed clipboard write without arming a timer', async () => {
+      writeText.mockRejectedValueOnce(new Error('clipboard denied'));
+      const handler = getHandler(CHANNELS.COPY_SECRET);
+
+      const result = await handler({}, 'secret text');
+
+      expect(result).toEqual({
+        ok: false,
+        error: { code: ErrorCode.WRITE_FAILED, message: 'Failed to copy secret', details: undefined },
+      });
+      vi.advanceTimersByTime(COPY_SECRET_CLEAR_MS);
+      await Promise.resolve();
+      expect(clear).not.toHaveBeenCalled();
+    });
+
+    it('does not clear a newer copy while an older clear is reading the clipboard', async () => {
+      let resolveOldRead: (value: string) => void = () => {};
+      readText.mockReturnValueOnce(new Promise<string>((resolve) => { resolveOldRead = resolve; }));
+      const handler = getHandler(CHANNELS.COPY_SECRET);
+
+      await handler({}, 'old');
+      vi.advanceTimersByTime(COPY_SECRET_CLEAR_MS);
+      await handler({}, 'new');
+
+      resolveOldRead('old');
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(clear).not.toHaveBeenCalled();
     });
   });
 

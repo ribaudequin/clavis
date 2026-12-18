@@ -160,8 +160,6 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
       toast.error(t('msg.copy_failed'));
     }
   }
-    }
-  }
 
   function handleBack(): void {
     if (!isDirty) {

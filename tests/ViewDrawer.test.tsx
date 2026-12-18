@@ -28,7 +28,7 @@ vi.mock('../src/shared/limits', async (importOriginal) => {
   };
 });
 import ViewDrawer, { CONTENT_COUNTER_DEBOUNCE_MS } from '../src/renderer/pages/ViewDrawer';
-import { Result } from '../src/shared/types';
+import { ErrorCode, Result } from '../src/shared/types';
 import { MAX_CONTENT_CODE_POINTS, MAX_PLAINTEXT_BYTES } from '../src/shared/limits';
 import { translations } from '../src/i18n';
 import { toast } from 'react-hot-toast';
@@ -103,7 +103,7 @@ describe('ViewDrawer', () => {
   it('reports a refused copy instead of claiming success', async () => {
     const onCopy = vi.fn(async (): Promise<Result<void>> => ({
       ok: false,
-      error: { code: 'WRITE_FAILED' as never, message: 'Failed to copy secret' },
+      error: { code: ErrorCode.WRITE_FAILED, message: 'Failed to copy secret' },
     }));
     renderDrawer({ initialContent: 'Secret content', onCopy });
     fireEvent.click(screen.getByRole('button', { name: /copiar conteúdo|copy content/i }));
