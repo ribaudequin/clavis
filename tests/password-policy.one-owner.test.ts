@@ -175,6 +175,15 @@ const RENDERER_PATH = path.resolve(
   'CreateDrawerModal.tsx',
 );
 const rendererSource = fs.readFileSync(RENDERER_PATH, 'utf8');
+const changePasswordSource = fs.readFileSync(
+  path.resolve(__dirname, '..', 'src', 'renderer', 'components', 'ChangePasswordModal.tsx'),
+  'utf8',
+);
+const meterSource = fs.readFileSync(
+  path.resolve(__dirname, '..', 'src', 'renderer', 'components', 'PasswordStrengthMeter.tsx'),
+  'utf8',
+);
+const policyConsumers = [rendererSource, changePasswordSource, meterSource];
 
 /**
  * Every regex literal in a source text that selects a character class — a
@@ -209,21 +218,25 @@ describe('the renderer does not re-derive the rule', () => {
   it('holds no character-class regex of its own', () => {
     // The four classes live in the shared module. A second copy of them here is
     // a second rule, and it is the copy the user meets before the IPC round trip.
-    expect(classRegexes(rendererSource)).toEqual([]);
+    for (const source of policyConsumers) expect(classRegexes(source)).toEqual([]);
   });
 
   it('holds no length threshold of its own', () => {
     // The two thresholds are two constants in the shared module. A number
     // compared against a length here is the floor or the ceiling restated, and
     // the floor is the number a reviewer is most likely to catch wrong.
-    expect(rendererSource.match(/\.length\s*(?:<|>|<=|>=|===|!==)\s*\d+/g) ?? []).toEqual([]);
+    for (const source of policyConsumers) {
+      expect(source.match(/\.length\s*(?:<|>|<=|>=|===|!==)\s*\d+/g) ?? []).toEqual([]);
+    }
   });
 
   it('reads the rule from the shared module', () => {
-    expect(rendererSource).toMatch(/from\s+['"][^'"]*shared\/password-policy['"]/);
-    // The module moved out of src/main: an import of the old path would not
-    // resolve, but a copy of the rule pasted into the component would.
-    expect(rendererSource).not.toMatch(/main\/password-policy/);
+    for (const source of policyConsumers) {
+      expect(source).toMatch(/from\s+['"][^'"]*shared\/password-policy['"]/);
+      // The module moved out of src/main: an import of the old path would not
+      // resolve, but a copy of the rule pasted into the component would.
+      expect(source).not.toMatch(/main\/password-policy/);
+    }
   });
 
   it('calls the shared predicate and the shared scorer, once each', () => {
@@ -231,7 +244,10 @@ describe('the renderer does not re-derive the rule', () => {
     // count as a use, and a component that had stopped consulting the policy
     // altogether has to fail here rather than pass the scans on an empty result.
     expect((rendererSource.match(/isPasswordCompliant\(/g) ?? []).length).toBe(1);
-    expect((rendererSource.match(/scorePasswordStrength\(/g) ?? []).length).toBe(1);
+    expect((changePasswordSource.match(/isPasswordCompliant\(/g) ?? []).length).toBe(1);
+    expect((rendererSource.match(/scorePasswordStrength\(/g) ?? []).length).toBe(0);
+    expect((changePasswordSource.match(/scorePasswordStrength\(/g) ?? []).length).toBe(0);
+    expect((meterSource.match(/scorePasswordStrength\(/g) ?? []).length).toBe(1);
   });
 });
 

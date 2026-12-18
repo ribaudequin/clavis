@@ -5,38 +5,14 @@ import { EyeOpenIcon, EyeClosedIcon } from './EyeIcons';
 import { t, tError } from '../../i18n';
 import { toast } from 'react-hot-toast';
 import { Result } from '../../shared/types';
-import { isPasswordCompliant, scorePasswordStrength, validateVaultPassword } from '../../shared/password-policy';
+import { isPasswordCompliant, validateVaultPassword } from '../../shared/password-policy';
+import PasswordStrengthMeter from './PasswordStrengthMeter';
 
 interface ChangePasswordModalProps {
   drawerId: string;
   onChangePassword: (id: string, currentPassword: string, newPassword: string) => Promise<Result<void>>;
   onChanged: (newPassword: string) => void;
   onClose: () => void;
-}
-
-const STRENGTH_COLORS: Readonly<Record<number, string | undefined>> = {
-  0: 'var(--border-default)',
-  1: 'var(--strength-weak)',
-  2: 'var(--strength-fair)',
-  3: 'var(--strength-good)',
-  4: 'var(--strength-strong)',
-  5: 'var(--strength-excellent)',
-};
-
-const STRENGTH_LABEL_KEYS: Readonly<Record<number, string | undefined>> = {
-  1: 'label.strength_too_short',
-  2: 'label.strength_too_simple',
-  3: 'label.strength_good',
-  4: 'label.strength_strong',
-  5: 'label.strength_excellent',
-};
-
-function getPasswordStrength(pw: string): { score: number; label: string; color: string } {
-  const score = scorePasswordStrength(pw);
-  const color = STRENGTH_COLORS[score] ?? 'var(--border-default)';
-  if (score === 0) return { score, label: '', color };
-  const labelKey = STRENGTH_LABEL_KEYS[score];
-  return { score, label: labelKey === undefined ? '' : t(labelKey), color };
 }
 
 function ChangePasswordModal({ drawerId, onChangePassword, onChanged, onClose }: ChangePasswordModalProps): React.JSX.Element {
@@ -125,8 +101,6 @@ function ChangePasswordModal({ drawerId, onChangePassword, onChanged, onClose }:
     }
   }
 
-  const strength = getPasswordStrength(newPassword);
-
   return (
     <div
       ref={modalRef}
@@ -195,23 +169,7 @@ function ChangePasswordModal({ drawerId, onChangePassword, onChanged, onClose }:
                   {showNew ? <EyeClosedIcon /> : <EyeOpenIcon />}
                 </button>
               </div>
-              {strength.score > 0 && (
-                <div className="mt-2" aria-live="polite">
-                  <div className="flex gap-1 mb-1">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className="flex-1 rounded"
-                        style={{
-                          height: '6px',
-                          backgroundColor: i < Math.min(strength.score, 5) ? strength.color : 'var(--border-default)',
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <p className="text-xs text-gray-500">{strength.label}</p>
-                </div>
-              )}
+              <PasswordStrengthMeter password={newPassword} />
             </div>
             <div>
               <label htmlFor="confirm-new-password" className="block text-sm text-gray-600 mb-1">
