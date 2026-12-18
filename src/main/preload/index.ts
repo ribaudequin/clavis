@@ -22,7 +22,15 @@ const api: ElectronAPI = {
       ipcRenderer.removeListener(CHANNELS.EXPORT_DOWNLOAD_DONE, handler);
     };
   },
+  onLockRequest: (listener: () => void) => {
+    const handler = (): void => listener();
+    ipcRenderer.on(CHANNELS.LOCK_REQUEST, handler);
+    return () => {
+      ipcRenderer.removeListener(CHANNELS.LOCK_REQUEST, handler);
+    };
+  },
   importDrawer: (token: string) => ipcRenderer.invoke(CHANNELS.IMPORT_DRAWER, token),
+  reportActivity: () => ipcRenderer.invoke(CHANNELS.ACTIVITY_TICK),
   openFile: () => ipcRenderer.invoke(CHANNELS.OPEN_FILE_DIALOG),
   restartApp: () => ipcRenderer.invoke(CHANNELS.RESTART_APP),
   getAppVersion: () => ipcRenderer.invoke(CHANNELS.GET_APP_VERSION),

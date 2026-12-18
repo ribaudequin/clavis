@@ -6,11 +6,16 @@ export const CHANNELS = {
   SAVE_DRAWER: 'save-drawer',
   DELETE_DRAWER: 'delete-drawer',
   EXPORT_DRAWER: 'export-drawer',
-  // The only channel the main process pushes on: the renderer has to know when the
-  // export download ended, because only then may it revoke the blob URL.
+  // Push channels: the renderer has to know when the export download ended (so it
+  // may revoke the blob URL) and when the main process locks the open drawer
+  // (idle timeout, screen lock, suspend, minimise/hide).
   EXPORT_DOWNLOAD_DONE: 'export-download-done',
+  LOCK_REQUEST: 'lock-request',
   OPEN_FILE_DIALOG: 'open-file-dialog',
   IMPORT_DRAWER: 'import-drawer',
+  // P1.1 — Activity tick sent by the renderer so the main process can own the
+  // idle-lock timer (renderer timers are throttled when the window is hidden).
+  ACTIVITY_TICK: 'activity-tick',
   RESTART_APP: 'restart-app',
   GET_APP_VERSION: 'get-app-version',
   CHECK_UPDATE: 'check-update',

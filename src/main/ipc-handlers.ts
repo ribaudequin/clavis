@@ -135,6 +135,8 @@ export interface IpcDeps {
    * long the wait is. Both read it through here, so they cannot drift.
    */
   getUnlockDelay?: (id: string) => number;
+  /** P1.1 — Resets the main-process idle-lock timer on a renderer activity tick. */
+  onActivity?: () => void;
 }
 
 // SAV-02 — The six ways an unlock can fail used to share one message and one
@@ -626,6 +628,11 @@ export function registerIpcHandlers(deps: IpcDeps): void {
       }
     }, { code: ErrorCode.WRITE_FAILED, message: 'Failed to import drawer' }),
   );
+
+  ipcMain.handle(CHANNELS.ACTIVITY_TICK, async (): Promise<Result<void>> => {
+    deps.onActivity?.();
+    return { ok: true, data: undefined };
+  });
 
   ipcMain.handle(CHANNELS.GET_APP_VERSION, async (): Promise<Result<string>> => {
     return { ok: true, data: app.getVersion() };

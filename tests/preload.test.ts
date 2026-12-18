@@ -65,6 +65,7 @@ const INVOKE_API_KEYS = [
   'deleteDrawer',
   'exportDrawer',
   'importDrawer',
+  'reportActivity',
   'openFile',
   'restartApp',
   'getAppVersion',
@@ -73,6 +74,7 @@ const INVOKE_API_KEYS = [
 
 const LISTENER_API_KEYS = [
   'onExportDownloadDone',
+  'onLockRequest',
 ] as const satisfies readonly (keyof ElectronAPI)[];
 
 const API_KEYS = [...INVOKE_API_KEYS, ...LISTENER_API_KEYS] as const satisfies readonly (keyof ElectronAPI)[];
@@ -102,6 +104,8 @@ const WIRE_PROTOCOL = [
   { name: 'DELETE_DRAWER', channel: CHANNELS.DELETE_DRAWER, wire: 'delete-drawer' },
   { name: 'EXPORT_DRAWER', channel: CHANNELS.EXPORT_DRAWER, wire: 'export-drawer' },
   { name: 'EXPORT_DOWNLOAD_DONE', channel: CHANNELS.EXPORT_DOWNLOAD_DONE, wire: 'export-download-done' },
+  { name: 'LOCK_REQUEST', channel: CHANNELS.LOCK_REQUEST, wire: 'lock-request' },
+  { name: 'ACTIVITY_TICK', channel: CHANNELS.ACTIVITY_TICK, wire: 'activity-tick' },
   { name: 'IMPORT_DRAWER', channel: CHANNELS.IMPORT_DRAWER, wire: 'import-drawer' },
   { name: 'OPEN_FILE_DIALOG', channel: CHANNELS.OPEN_FILE_DIALOG, wire: 'open-file-dialog' },
   { name: 'RESTART_APP', channel: CHANNELS.RESTART_APP, wire: 'restart-app' },
@@ -144,6 +148,7 @@ const CHANNEL_CASES: readonly ChannelCase[] = [
   channelCase('deleteDrawer', 'delete-drawer', DRAWER_ID),
   channelCase('exportDrawer', 'export-drawer', DRAWER_ID),
   channelCase('importDrawer', 'import-drawer', TOKEN),
+  channelCase('reportActivity', 'activity-tick'),
   channelCase('openFile', 'open-file-dialog'),
   channelCase('restartApp', 'restart-app'),
   channelCase('getAppVersion', 'get-app-version'),
@@ -317,5 +322,28 @@ describe('the export download listener', () => {
     unsubscribe();
 
     expect(removeListener).toHaveBeenCalledExactlyOnceWith(CHANNELS.EXPORT_DOWNLOAD_DONE, handler);
+  });
+});
+
+describe('the lock request listener', () => {
+  it('subscribes to the lock channel and calls the listener', async () => {
+    await importPreload();
+    const calls: number[] = [];
+    exposedApi().onLockRequest(() => calls.push(1));
+
+    expect(on).toHaveBeenCalledExactlyOnceWith(CHANNELS.LOCK_REQUEST, expect.any(Function));
+    const handler = on.mock.calls[0][1];
+    handler({});
+    expect(calls).toEqual([1]);
+  });
+
+  it('hands back the unsubscribe, and it removes that same listener', async () => {
+    await importPreload();
+    const unsubscribe = exposedApi().onLockRequest(() => {});
+    const handler = on.mock.calls[0][1];
+
+    unsubscribe();
+
+    expect(removeListener).toHaveBeenCalledExactlyOnceWith(CHANNELS.LOCK_REQUEST, handler);
   });
 });

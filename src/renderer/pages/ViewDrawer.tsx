@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Result } from '../../shared/types';
+import { ErrorCode, Result } from '../../shared/types';
 import { MAX_PLAINTEXT_BYTES, MAX_CONTENT_CODE_POINTS, countCodePoints } from '../../shared/limits';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
 import DiscardChangesModal from '../components/DiscardChangesModal';
+import DrawerLockScreen from '../components/DrawerLockScreen';
+import { useIdleLock } from '../hooks/useIdleLock';
 import { t, tError, tPlural, formatNumber } from '../../i18n';
 import { toast } from 'react-hot-toast';
 
@@ -22,16 +24,22 @@ interface ViewDrawerProps {
   initialContent: string;
   onSave: (id: string, password: string, title: string, content: string) => Promise<Result<void>>;
   onDelete: (id: string) => Promise<Result<void>>;
+  /** P1.1 — Clean lock: close the drawer and drop the password (HomeScreen owns it). */
+  onLocked: () => void;
+  /** P1.1 — Checks the drawer password to resume a locked dirty drawer. */
+  onVerifyPassword: (id: string, password: string) => Promise<Result<boolean>>;
   onBack: () => void;
 }
 
-function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, onDelete, onBack }: ViewDrawerProps): React.JSX.Element {
+function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, onDelete, onLocked, onVerifyPassword, onBack }: ViewDrawerProps): React.JSX.Element {
   const [title, setTitle] = useState(initialTitle);
   const [content, setContent] = useState(initialContent);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [lockError, setLockError] = useState<string | null>(null);
   const [showSpinner, setShowSpinner] = useState(false);
   const spinnerTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
   const [metrics, setMetrics] = useState(() => measureContent(initialContent));
@@ -71,7 +79,7 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
   }
 
   async function handleSave(): Promise<void> {
-    if (saving || deleting) return;
+    if (saving || deleting || locked) return;
     if (title.trim() === '') {
       toast.error(t('msg.title_empty'));
       return;
@@ -99,6 +107,42 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
 
   function handleDelete(): void {
     setShowDeleteConfirm(true);
+  }
+
+  // P1.1 — Idle/minimise/screen-lock signal from the main process. A clean drawer
+  // closes (HomeScreen clears viewState and the password ref); a dirty drawer hides
+  // its title and content behind the lock screen and keeps the edits in memory.
+  function handleLockRequest(): void {
+    if (!isDirty) {
+      onLocked();
+      return;
+    }
+    setLockError(null);
+    setLocked(true);
+  }
+
+  useIdleLock({
+    active: !locked,
+    paused: saving || deleting || showDeleteConfirm || showDiscardConfirm,
+    onLock: handleLockRequest,
+  });
+
+  async function handleResume(candidate: string): Promise<void> {
+    setLockError(null);
+    try {
+      const result = await onVerifyPassword(drawerId, candidate);
+      if (!result.ok) {
+        setLockError(tError(result.error));
+        return;
+      }
+      if (!result.data) {
+        setLockError(tError({ code: ErrorCode.DECRYPT_FAILED, message: 'Incorrect password' }));
+        return;
+      }
+      setLocked(false);
+    } catch {
+      setLockError(tError({ code: ErrorCode.DECRYPT_FAILED, message: 'Incorrect password' }));
+    }
   }
 
   function handleBack(): void {
@@ -136,14 +180,14 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
   React.useEffect(() => {
     function onDocumentKeyDown(e: KeyboardEvent): void {
       if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-        if (saving || deleting || showDeleteConfirm || showDiscardConfirm) return;
+        if (saving || deleting || locked || showDeleteConfirm || showDiscardConfirm) return;
         e.preventDefault();
         void handleSaveRef.current();
       }
     }
     document.addEventListener('keydown', onDocumentKeyDown);
     return () => document.removeEventListener('keydown', onDocumentKeyDown);
-  }, [saving, deleting, showDeleteConfirm, showDiscardConfirm]);
+  }, [saving, deleting, locked, showDeleteConfirm, showDiscardConfirm]);
 
   // Counted in the two units the ceilings are actually expressed in: code points (what
   // the save schema's .max() counts) and UTF-8 bytes (what encrypt() enforces). Not
@@ -158,6 +202,10 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
   // disagree — an unrounded width beside a rounded label reads as two different numbers.
   const pct = Math.min(Math.round(bytePct * 100), 100);
   const atRisk = bytePct >= 0.9;
+
+  if (locked) {
+    return <DrawerLockScreen onSubmit={handleResume} error={lockError} />;
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, Menu, powerMonitor } from 'electron';
 
 import * as path from 'path';
 import { ensureDataDir, setDataDir, setUserDataOverridden } from './store.js';
@@ -8,8 +8,10 @@ import { logger, initializeLogger } from './logger.js';
 import { acquireSingleInstanceLock } from './single-instance.js';
 import { windowOptions, windowLoadTarget } from './window-options.js';
 import { contextMenuLabels } from './context-menu-labels.js';
+import { startIdleLock, type IdleLockController } from './idle-lock.js';
 
 let mainWindow: BrowserWindow | null = null;
+let idleLock: IdleLockController | null = null;
 
 // The log has to follow the profile. Electron's default log directory sits
 // inside `userData` on Linux and Windows, but at `~/Library/Logs/<app name>` on
@@ -122,6 +124,8 @@ if (isPrimaryInstance) {
 function createWindow(): void {
   const opts = windowOptions(app.isPackaged, __dirname, process.platform);
   mainWindow = new BrowserWindow(opts);
+  // P1.1 — A recreated window (macOS activate) gets the minimize/hide lock signals too.
+  idleLock?.watchWindow(mainWindow);
 
   mainWindow.loadFile(windowLoadTarget(app.isPackaged, __dirname));
 
@@ -178,7 +182,14 @@ if (!isPrimaryInstance) {
     }
     await ensureDataDir();
     Menu.setApplicationMenu(null);
-    registerIpcHandlers({ ipcMain, dialog });
+    // P1.1 — The lock clock lives in the main process; the renderer sends activity
+    // ticks and listens for the lock signal. The window is resolved per signal, not
+    // captured, because macOS recreates it on activate.
+    idleLock = startIdleLock({
+      getWindow: () => BrowserWindow.getAllWindows()[0] ?? null,
+      powerMonitor,
+    });
+    registerIpcHandlers({ ipcMain, dialog, onActivity: () => idleLock?.noteActivity() });
     createWindow();
     // HYG-24 — The renderer may only revoke the export's blob URL once Chromium is
     // done with it, and only this process can see the download end. The window is
@@ -195,6 +206,7 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   clearImportTimers();
+  idleLock?.dispose();
 });
 
 app.on('activate', () => {

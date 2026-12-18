@@ -89,10 +89,11 @@ const API_BY_CHANNEL = {
   [CHANNELS.SAVE_DRAWER]: 'saveDrawer',
   [CHANNELS.DELETE_DRAWER]: 'deleteDrawer',
   [CHANNELS.EXPORT_DRAWER]: 'exportDrawer',
-  // The one channel the main process pushes on: the renderer subscribes to it to
-  // learn when the export download ended. There is no handler for it here — it is
-  // a send, not an invoke.
+  // Push channels: the renderer subscribes to them; there is no handler here —
+  // they are sends, not invokes.
   [CHANNELS.EXPORT_DOWNLOAD_DONE]: 'onExportDownloadDone',
+  [CHANNELS.LOCK_REQUEST]: 'onLockRequest',
+  [CHANNELS.ACTIVITY_TICK]: 'reportActivity',
   [CHANNELS.OPEN_FILE_DIALOG]: 'openFile',
   [CHANNELS.IMPORT_DRAWER]: 'importDrawer',
   [CHANNELS.RESTART_APP]: 'restartApp',
@@ -1725,6 +1726,7 @@ describe('IPC handlers', () => {
         CHANNELS.EXPORT_DRAWER,
         CHANNELS.OPEN_FILE_DIALOG,
         CHANNELS.IMPORT_DRAWER,
+        CHANNELS.ACTIVITY_TICK,
         CHANNELS.RESTART_APP,
         CHANNELS.GET_APP_VERSION,
         CHANNELS.CHECK_UPDATE,
@@ -1733,6 +1735,27 @@ describe('IPC handlers', () => {
         expect(handlers.has(channel), `missing handler for ${channel}`).toBe(true);
       }
       expect(handlers.size).toBe(expected.length);
+    });
+  });
+
+  describe('P1.1 activity tick', () => {
+    it('resets the main-process idle timer through the injected callback', async () => {
+      const onActivity = vi.fn();
+      registerIpcHandlers({
+        ipcMain: { handle: (channel, listener) => { handlers.set(channel, listener); } },
+        dialog: { showOpenDialog: vi.fn() },
+        onActivity,
+      });
+
+      const result = await getHandler(CHANNELS.ACTIVITY_TICK)({});
+
+      expect(result).toEqual({ ok: true, data: undefined });
+      expect(onActivity).toHaveBeenCalledOnce();
+    });
+
+    it('still answers ok when no activity callback is wired', async () => {
+      const result = await getHandler(CHANNELS.ACTIVITY_TICK)({});
+      expect(result).toEqual({ ok: true, data: undefined });
     });
   });
 
