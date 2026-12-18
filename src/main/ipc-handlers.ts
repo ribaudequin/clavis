@@ -113,6 +113,13 @@ async function clearClipboardIfStillSecret(): Promise<void> {
   }
 }
 
+// True while a copied secret is still waiting for its clear. `will-quit` only
+// needs to wait for the async clipboard API in that case; deferring the quit when
+// there is nothing to clear made the app hang on close.
+export function hasPendingClipboardSecret(): boolean {
+  return lastCopiedSecret !== null;
+}
+
 // Called from `will-quit`: cancels the pending timer and clears the clipboard if
 // it still holds the secret, so quitting does not leave the secret behind.
 export async function clearClipboardTimer(): Promise<void> {

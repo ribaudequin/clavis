@@ -2,7 +2,12 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Menu, powerMonitor } from '
 
 import * as path from 'path';
 import { ensureDataDir, setDataDir, setUserDataOverridden } from './store.js';
-import { registerIpcHandlers, clearImportTimers, clearClipboardTimer } from './ipc-handlers.js';
+import {
+  registerIpcHandlers,
+  clearImportTimers,
+  clearClipboardTimer,
+  hasPendingClipboardSecret,
+} from './ipc-handlers.js';
 import { observeDownloads } from './downloads.js';
 import { logger, initializeLogger } from './logger.js';
 import { acquireSingleInstanceLock } from './single-instance.js';
@@ -205,17 +210,19 @@ app.on('window-all-closed', () => {
 });
 
 // P1.2 — Electron 44's clipboard API is async, so `will-quit` waits for the
-// clipboard clear before the process exits. The flag stops the re-entered event
-// from being delayed again.
+// clipboard clear before the process exits — but only while a secret is actually
+// waiting to be cleared. Preventing the quit with nothing pending left the app
+// hanging on close. The re-entered event is skipped with a flag, and `app.exit(0)`
+// ends the process without emitting `will-quit` again.
 let quitClipboardHandled = false;
 app.on('will-quit', (event) => {
   clearImportTimers();
   idleLock?.dispose();
-  if (quitClipboardHandled) return;
+  if (quitClipboardHandled || !hasPendingClipboardSecret()) return;
   event.preventDefault();
   void clearClipboardTimer().finally(() => {
     quitClipboardHandled = true;
-    app.quit();
+    app.exit(0);
   });
 });
 
