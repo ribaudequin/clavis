@@ -286,12 +286,12 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
         </div>
       </main>
 
-      <footer className="bg-white border-t border-gray-200 px-6 py-4 flex justify-between items-center">
-        <div className="flex items-center gap-2">
+      <footer className="bg-white border-t border-gray-200 px-6 py-4 flex flex-wrap justify-between items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleDelete}
             disabled={saving || deleting}
-            className="px-3 py-1 text-sm text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
+            className="px-3 py-1 text-sm text-red-600 hover:bg-red-50 rounded disabled:opacity-50 whitespace-nowrap"
           >
             {deleting ? t('msg.deleting') : t('btn.delete_drawer')}
           </button>
@@ -299,7 +299,7 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
             type="button"
             onClick={handleCopyContent}
             disabled={saving || deleting}
-            className="px-3 py-1 text-sm text-gray-600 hover:bg-gray-100 rounded disabled:opacity-50"
+            className="px-3 py-1 text-sm text-gray-600 hover:bg-gray-100 rounded disabled:opacity-50 whitespace-nowrap"
           >
             {t('btn.copy_content')}
           </button>
@@ -307,7 +307,7 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
             type="button"
             onClick={() => setShowChangePassword(true)}
             disabled={saving || deleting}
-            className="px-3 py-1 text-sm text-gray-600 hover:bg-gray-100 rounded disabled:opacity-50"
+            className="px-3 py-1 text-sm text-gray-600 hover:bg-gray-100 rounded disabled:opacity-50 whitespace-nowrap"
           >
             {t('btn.change_password')}
           </button>
@@ -316,7 +316,7 @@ function ViewDrawer({ drawerId, password, initialTitle, initialContent, onSave, 
           onClick={handleSave}
           disabled={saving || deleting}
           aria-keyshortcuts="Control+S Meta+S"
-          className="px-3 py-1 text-sm text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-2 transition-colors"
+          className="px-3 py-1 text-sm text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-2 transition-colors whitespace-nowrap"
         >
           {saving && showSpinner ? (
             <>

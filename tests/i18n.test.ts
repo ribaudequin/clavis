@@ -119,7 +119,7 @@ describe('the password policy message', () => {
 // result if the pattern ever stops matching.
 describe('the strength meter labels', () => {
   const source = fs.readFileSync(
-    path.resolve(__dirname, '..', 'src', 'renderer', 'components', 'CreateDrawerModal.tsx'),
+    path.resolve(__dirname, '..', 'src', 'renderer', 'components', 'PasswordStrengthMeter.tsx'),
     'utf8',
   );
 

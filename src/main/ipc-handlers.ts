@@ -171,6 +171,47 @@ async function withUnlockQueue<T>(id: string, op: () => Promise<T>): Promise<T> 
   }
 }
 
+// P0.6/P2.5 — One owner for the unlock queue, delay and failure counter. Both
+// unlock-drawer and change-drawer-password verify a drawer password, so both must
+// share the same per-drawer queue and ladder; keeping the ladder here stops the two
+// paths from drifting apart.
+async function runRateLimitedAttempt<T, F extends string>(params: {
+  id: string;
+  label: string;
+  errors: Record<F, { code: ErrorCode; message: string }>;
+  getDelay: (id: string) => number;
+  attempt: () => Promise<{ ok: true; data: T } | { ok: false; reason: F }>;
+}): Promise<Result<T>> {
+  const { id, label, errors, getDelay, attempt } = params;
+  return withUnlockQueue(id, async () => {
+    const delay = getDelay(id);
+    if (delay > 0) {
+      logger.warn(`${label} rate-limited`, { id, delayMs: delay });
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+
+    const result = await attempt();
+    if (!result.ok) {
+      // P0.6 — Only a wrong password is a guess. An oversized, corrupt or
+      // unreadable drawer is not evidence of anything, and counting those walked
+      // users into the lockout for a password that was never incorrect.
+      if ((result.reason as string) === 'wrong_password') {
+        const state = unlockRateLimits.get(id) || { count: 0, lastAttempt: 0 };
+        state.count += 1;
+        state.lastAttempt = Date.now();
+        unlockRateLimits.set(id, state);
+        logger.warn(`${label} failed: incorrect password`, { id, attemptCount: state.count });
+      } else {
+        logger.warn(`${label} refused`, { id, reason: result.reason });
+      }
+      const mapped = errors[result.reason];
+      return { ok: false, error: { code: mapped.code, message: mapped.message } };
+    }
+    unlockRateLimits.delete(id);
+    return { ok: true, data: result.data };
+  });
+}
+
 export function __resetAllowedImportPaths(): void {
   allowedImportPaths.clear();
 }
@@ -357,38 +398,14 @@ export function registerIpcHandlers(deps: IpcDeps): void {
       'unlock-drawer',
       UnlockDrawerSchema,
       { id, password },
-      async (validated) => {
-        // P0.6 — Rate limiting. Serialised per drawer so an overlapping attempt cannot
-        // read the ladder before an earlier failure has moved the counter.
-        return withUnlockQueue(validated.id, async () => {
-          const delay = unlockDelayFor(validated.id);
-          if (delay > 0) {
-            logger.warn('Unlock rate-limited', { id: validated.id, delayMs: delay });
-            await new Promise((resolve) => setTimeout(resolve, delay));
-          }
-
-          const result = await unlockDrawer(validated.id, validated.password);
-          if (!result.ok) {
-            // P0.6 — Only a wrong password is a guess. An oversized, corrupt or
-            // unreadable drawer is not evidence of anything, and counting those walked
-            // users into the lockout for a password that was never incorrect.
-            if (result.reason === 'wrong_password') {
-              const state = unlockRateLimits.get(validated.id) || { count: 0, lastAttempt: 0 };
-              state.count += 1;
-              state.lastAttempt = Date.now();
-              unlockRateLimits.set(validated.id, state);
-              logger.warn('Unlock failed: incorrect password', { id: validated.id, attemptCount: state.count });
-            } else {
-              logger.warn('Unlock refused', { id: validated.id, reason: result.reason });
-            }
-            const mapped = UNLOCK_ERRORS[result.reason];
-            return { ok: false, error: { code: mapped.code, message: mapped.message } };
-          }
-          // Success: reset rate limit
-          unlockRateLimits.delete(validated.id);
-          return { ok: true, data: result.data };
-        });
-      },
+      async (validated) =>
+        runRateLimitedAttempt({
+          id: validated.id,
+          label: 'Unlock',
+          errors: UNLOCK_ERRORS,
+          getDelay: unlockDelayFor,
+          attempt: () => unlockDrawer(validated.id, validated.password),
+        }),
       { code: ErrorCode.DECRYPT_FAILED, message: 'Failed to unlock drawer' },
       { context: { id } },
     ),
@@ -478,29 +495,15 @@ export function registerIpcHandlers(deps: IpcDeps): void {
         async (validated) => {
           // Shares the unlock queue and rate limiter: the current password is verified
           // like an unlock, so a wrong guess counts on the same ladder.
-          return withUnlockQueue(validated.id, async () => {
-            const delay = unlockDelayFor(validated.id);
-            if (delay > 0) {
-              logger.warn('Change password rate-limited', { id: validated.id, delayMs: delay });
-              await new Promise((resolve) => setTimeout(resolve, delay));
-            }
-
-            const result = await changeDrawerPassword(validated.id, validated.currentPassword, validated.newPassword);
-            if (!result.ok) {
-              if (result.reason === 'wrong_password') {
-                const state = unlockRateLimits.get(validated.id) || { count: 0, lastAttempt: 0 };
-                state.count += 1;
-                state.lastAttempt = Date.now();
-                unlockRateLimits.set(validated.id, state);
-                logger.warn('Change password failed: incorrect current password', { id: validated.id, attemptCount: state.count });
-              } else {
-                logger.warn('Change password refused', { id: validated.id, reason: result.reason });
-              }
-              const mapped = CHANGE_PASSWORD_ERRORS[result.reason];
-              return { ok: false, error: { code: mapped.code, message: mapped.message } };
-            }
-            unlockRateLimits.delete(validated.id);
-            return { ok: true, data: undefined };
+          return runRateLimitedAttempt({
+            id: validated.id,
+            label: 'Change password',
+            errors: CHANGE_PASSWORD_ERRORS,
+            getDelay: unlockDelayFor,
+            attempt: async () => {
+              const result = await changeDrawerPassword(validated.id, validated.currentPassword, validated.newPassword);
+              return result.ok ? { ok: true as const, data: undefined } : result;
+            },
           });
         },
         { code: ErrorCode.WRITE_FAILED, message: 'Failed to change drawer password' },
