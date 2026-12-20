@@ -518,6 +518,7 @@ is not uniform, and this is drift rather than intent:
 | `DiscardChangesModal` | `bg-black/60` |
 | `PasswordModal` | `bg-black/60` |
 | `CreateDrawerModal` | `bg-black/60` |
+| `VaultModal` | `bg-black/60` |
 | `CreditsModal` | `bg-black/60 flex items-center justify-center z-50 animate-in fade-in duration-200` |
 
 For a new modal use `bg-black/60`; it is the value the two confirmation dialogs use,
@@ -539,6 +540,7 @@ for ESC to fire at all. Each modal therefore focuses something when it opens:
 | `DeleteConfirmModal` | **Cancel** — the safe action | yes |
 | `DiscardChangesModal` | **"Save and leave"** — the recommended action | yes |
 | `CreateDrawerModal` | The title input | yes |
+| `VaultModal` | **Close** — the safe action | yes |
 | `PasswordModal` | The password input | no |
 | `CreditsModal` | The close button | yes |
 

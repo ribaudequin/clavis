@@ -17,6 +17,11 @@ export const CHANNELS = {
   // P1.1 — Activity tick sent by the renderer so the main process can own the
   // idle-lock timer (renderer timers are throttled when the window is hidden).
   ACTIVITY_TICK: 'activity-tick',
+  // P2.2 — Whole-vault backup export/import (.clavis-vault). Vault exports reuse
+  // the download outcome push (EXPORT_DOWNLOAD_DONE), matched by token.
+  EXPORT_VAULT: 'export-vault',
+  OPEN_VAULT_FILE_DIALOG: 'open-vault-file-dialog',
+  IMPORT_VAULT: 'import-vault',
   COPY_SECRET: 'copy-secret',
   RESTART_APP: 'restart-app',
   GET_APP_VERSION: 'get-app-version',

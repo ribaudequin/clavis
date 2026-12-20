@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import { encrypt, decrypt, MAX_DECRYPTED_SIZE, DEFAULT_MEMORY_COST, MIN_MEMORY_COST, MAX_MEMORY_COST, MIN_TIME_COST, MAX_TIME_COST, MIN_PARALLELISM, MAX_PARALLELISM, DEFAULT_TIME_COST, DEFAULT_PARALLELISM, deriveKey, ContentTooLargeError, CiphertextTooLargeError, KdfBackendUnavailableError, type KDFParams } from './encryption.js';
 import { logger } from './logger.js';
 import { EncryptedDrawer, DrawerListItem } from '../shared/types.js';
-import { EncryptedDrawerSchema } from '../shared/schemas.js';
+import { EncryptedDrawerSchema, VaultFileSchema, VAULT_FORMAT, VAULT_VERSION } from '../shared/schemas.js';
 import { isPasswordCompliant, describePasswordPolicy } from '../shared/password-policy.js';
 
 // DATA-03 — Discriminated store results so callers can distinguish "empty" from "unreadable".
@@ -1097,4 +1097,150 @@ export async function importDrawerRaw(fileContent: string): Promise<boolean> {
     logger.error('importDrawerRaw failed', { error: e instanceof Error ? e.message : String(e) });
     return false;
   }
+}
+
+// P2.2 — Whole-vault backup (.clavis-vault). The envelope carries every drawer's
+// raw encrypted record; each drawer keeps its own password and KDF metadata and
+// there is no master password. Titles, icons and timestamps stay plaintext inside
+// each record, exactly as they are in a single-drawer .clavis export.
+export const MAX_VAULT_DRAWERS = 1000;
+// Characters, not bytes — the same unit as the per-drawer file cap check. The
+// vault is parsed with JSON.parse in one piece, so the envelope ceiling bounds that
+// allocation, and MAX_VAULT_DRAWERS bounds the per-entry work.
+export const MAX_VAULT_FILE_SIZE = 256 * 1024 * 1024;
+
+export type ExportVaultRawResult =
+  | { ok: true; data: string }
+  | { ok: false; reason: 'too_large' | 'unreadable' | 'invalid' };
+
+export async function exportVaultRaw(): Promise<ExportVaultRawResult> {
+  const listed = await listDrawers();
+  if (!listed.ok) return { ok: false, reason: 'unreadable' };
+
+  const drawers: EncryptedDrawer[] = [];
+  for (const item of listed.drawers) {
+    const raw = await readDrawerRaw(item.id);
+    if (!raw.ok) {
+      logger.warn('exportVaultRaw: drawer could not be read', { id: item.id, reason: raw.reason });
+      return { ok: false, reason: raw.reason === 'too_large' ? 'too_large' : 'unreadable' };
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw.data);
+    } catch {
+      logger.warn('exportVaultRaw: drawer is not valid JSON', { id: item.id });
+      return { ok: false, reason: 'invalid' };
+    }
+    const drawer = EncryptedDrawerSchema.safeParse(parsed);
+    if (
+      !drawer.success ||
+      !isValidId(drawer.data.id) ||
+      drawer.data.id !== item.id ||
+      isCiphertextOverCap(drawer.data.encryptedData) ||
+      !isKdfWithinBounds(drawer.data.keyDerivation)
+    ) {
+      logger.warn('exportVaultRaw: drawer metadata is invalid', { id: item.id });
+      return { ok: false, reason: 'invalid' };
+    }
+    drawers.push(drawer.data);
+  }
+
+  const content = JSON.stringify(
+    { format: VAULT_FORMAT, version: VAULT_VERSION, exportedAt: Date.now(), drawers },
+    null,
+    2
+  );
+  if (content.length > MAX_VAULT_FILE_SIZE) {
+    logger.warn('exportVaultRaw: vault exceeds max size', { size: content.length });
+    return { ok: false, reason: 'too_large' };
+  }
+  logger.info('Vault exported', { drawers: drawers.length });
+  return { ok: true, data: content };
+}
+
+export type ImportVaultResult =
+  | { ok: true; imported: number; skipped: number }
+  | { ok: false; reason: 'too_large' | 'invalid_format' | 'limit_exceeded' | 'write_failed'; imported: number };
+
+export async function importVaultRaw(fileContent: string): Promise<ImportVaultResult> {
+  // Everything is validated before the first byte is written: one bad entry fails
+  // the whole import and leaves the vault untouched.
+  if (fileContent.length > MAX_VAULT_FILE_SIZE) {
+    logger.warn('importVaultRaw: file exceeds max size', { size: fileContent.length });
+    return { ok: false, reason: 'too_large', imported: 0 };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fileContent);
+  } catch {
+    logger.warn('importVaultRaw: invalid JSON', {});
+    return { ok: false, reason: 'invalid_format', imported: 0 };
+  }
+  const envelope = VaultFileSchema.safeParse(raw);
+  if (!envelope.success) {
+    logger.warn('importVaultRaw: invalid vault envelope', {});
+    return { ok: false, reason: 'invalid_format', imported: 0 };
+  }
+  if (envelope.data.drawers.length > MAX_VAULT_DRAWERS) {
+    logger.warn('importVaultRaw: too many drawers', { count: envelope.data.drawers.length });
+    return { ok: false, reason: 'limit_exceeded', imported: 0 };
+  }
+
+  const entries: EncryptedDrawer[] = [];
+  const seenIds = new Set<string>();
+  let duplicateIds = 0;
+  for (const item of envelope.data.drawers) {
+    const parsed = EncryptedDrawerSchema.safeParse(item);
+    if (!parsed.success) {
+      logger.warn('importVaultRaw: invalid drawer entry', {});
+      return { ok: false, reason: 'invalid_format', imported: 0 };
+    }
+    const drawer = parsed.data;
+    // The target path is derived from the validated UUID alone — never from a
+    // name carried in the vault file (no path traversal, no symlink following).
+    if (
+      !isValidId(drawer.id) ||
+      isCiphertextOverCap(drawer.encryptedData) ||
+      !isKdfWithinBounds(drawer.keyDerivation) ||
+      JSON.stringify(drawer, null, 2).length > MAX_DRAWER_FILE_SIZE
+    ) {
+      logger.warn('importVaultRaw: drawer entry out of bounds', { id: drawer.id });
+      return { ok: false, reason: 'invalid_format', imported: 0 };
+    }
+    // A repeated id inside the same vault is never overwritten: the later entry is
+    // skipped and counted with the existing-drawer collisions.
+    if (seenIds.has(drawer.id)) {
+      duplicateIds += 1;
+      continue;
+    }
+    seenIds.add(drawer.id);
+    entries.push(drawer);
+  }
+
+  await ensureDataDir();
+  let imported = 0;
+  let skipped = duplicateIds;
+  try {
+    for (const drawer of entries) {
+      const outcome = await withDrawerLock(drawer.id, async () => {
+        const filePath = getDrawerFilePath(drawer.id);
+        const exists = await fs.access(filePath).then(() => true).catch(() => false);
+        if (exists) return 'skipped' as const;
+        await atomicWrite(filePath, JSON.stringify(drawer, null, 2));
+        return 'imported' as const;
+      });
+      if (outcome === 'imported') imported += 1;
+      else skipped += 1;
+    }
+  } catch (e) {
+    // Each drawer was written atomically, so nothing is half-written. Drawers already
+    // imported stay in place and the count is reported to the caller and the log.
+    logger.error('importVaultRaw: write failed', {
+      imported,
+      error: e instanceof Error ? e.message : String(e),
+    });
+    return { ok: false, reason: 'write_failed', imported };
+  }
+  logger.info('Vault imported', { imported, skipped });
+  return { ok: true, imported, skipped };
 }

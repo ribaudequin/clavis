@@ -45,11 +45,18 @@ export function observeDownloads(getWindow: () => DownloadTarget | null): void {
         logger.warn('Download finished with no window to tell', { fileName, outcome: state });
         return;
       }
-      // UX-06 — Extract token from filename (format: token.clavis) and include
-      // it in the notification so the renderer can match the pending export.
-      // Also clean up the main-process content map so the exported ciphertext
-      // is not held in memory after the download ends.
-      const token = fileName.endsWith('.clavis') ? fileName.slice(0, -7) : fileName;
+      // UX-06 / P2.2 — Extract the token from the filename (token.clavis for a
+      // drawer, token.clavis-vault for a vault) and include it in the notification
+      // so the renderer can match the pending export. Also clean up the main-process
+      // content map so the exported ciphertext is not held in memory after the
+      // download ends. The longer extension is checked first.
+      const VAULT_SUFFIX = '.clavis-vault';
+      const DRAWER_SUFFIX = '.clavis';
+      const token = fileName.endsWith(VAULT_SUFFIX)
+        ? fileName.slice(0, -VAULT_SUFFIX.length)
+        : fileName.endsWith(DRAWER_SUFFIX)
+          ? fileName.slice(0, -DRAWER_SUFFIX.length)
+          : fileName;
       pendingExports.delete(token);
       const result: DownloadResult & { token?: string } = { fileName, outcome: state, token };
       logger.info('Download finished', { fileName, outcome: state, token });

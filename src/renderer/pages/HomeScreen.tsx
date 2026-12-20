@@ -15,6 +15,7 @@ const CreateDrawerModal = lazy(() => import('../components/CreateDrawerModal'));
 const PasswordModal = lazy(() => import('../components/PasswordModal'));
 const DeleteConfirmModal = lazy(() => import('../components/DeleteConfirmModal'));
 const CreditsModal = lazy(() => import('../components/CreditsModal'));
+const VaultModal = lazy(() => import('../components/VaultModal'));
 const HeartIcon = lazy(() => import('../../../icons/svg/heart.svg?react'));
 
 // HYG-24 — How long an export may stay unresolved before the blob is released and
@@ -38,6 +39,8 @@ function HomeScreen(): React.JSX.Element {
   const [sortBy, setSortBy] = useState<'updated-desc' | 'updated-asc' | 'name-asc' | 'name-desc'>('updated-desc');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showCreditsModal, setShowCreditsModal] = useState(false);
+  const [showVaultModal, setShowVaultModal] = useState(false);
+  const [vaultBusy, setVaultBusy] = useState<'export' | 'import' | null>(null);
   const [unlockDrawerId, setUnlockDrawerId] = useState<string | null>(null);
   const [unlockDrawerTitle, setUnlockDrawerTitle] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
@@ -75,7 +78,7 @@ function HomeScreen(): React.JSX.Element {
   // export did not finish, because a false failure costs the user one more export
   // and a false success costs them the file they thought they had.
   const pendingExports = useRef(
-    new Map<string, { url: string; fileName: string; timer: ReturnType<typeof setTimeout> }>()
+    new Map<string, { url: string; fileName: string; kind: 'drawer' | 'vault'; timer: ReturnType<typeof setTimeout> }>()
   );
 
   const api = (): ElectronAPI => window.electronAPI;
@@ -149,10 +152,10 @@ function HomeScreen(): React.JSX.Element {
       clearTimeout(pending.timer);
       URL.revokeObjectURL(pending.url);
       if (outcome === 'completed') {
-        toast.success(t('msg.drawer_exported'));
+        toast.success(t(pending.kind === 'vault' ? 'msg.vault_exported' : 'msg.drawer_exported'));
       } else if (outcome === 'interrupted') {
         // Disk error, blob gone, etc. — genuine failure.
-        toast.error(t('msg.drawer_export_failed'));
+        toast.error(t(pending.kind === 'vault' ? 'msg.vault_export_failed' : 'msg.drawer_export_failed'));
       } else {
         // outcome === 'cancelled' — user closed the save dialog. Neutral, no toast.
         console.info('[Export] cancelled by user', { token });
@@ -187,7 +190,7 @@ function HomeScreen(): React.JSX.Element {
   useEffect(() => {
     function onDocumentKeyDown(e: KeyboardEvent): void {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'n' || e.key === 'N')) {
-        if (viewState || showCreateModal || showCreditsModal || unlockDrawerId || confirmDeleteId) {
+        if (viewState || showCreateModal || showCreditsModal || showVaultModal || unlockDrawerId || confirmDeleteId) {
           return;
         }
         e.preventDefault();
@@ -196,7 +199,7 @@ function HomeScreen(): React.JSX.Element {
     }
     document.addEventListener('keydown', onDocumentKeyDown);
     return () => document.removeEventListener('keydown', onDocumentKeyDown);
-  }, [viewState, showCreateModal, showCreditsModal, unlockDrawerId, confirmDeleteId]);
+  }, [viewState, showCreateModal, showCreditsModal, showVaultModal, unlockDrawerId, confirmDeleteId]);
 
   function renderIcon(iconData: string): React.JSX.Element {
     let colors: string[] = [];
@@ -248,6 +251,7 @@ function HomeScreen(): React.JSX.Element {
       pendingExports.current.set(token, {
         url,
         fileName,
+        kind: 'drawer',
         timer: setTimeout(() => {
           const pending = pendingExports.current.get(token);
           if (!pending) return;
@@ -323,6 +327,84 @@ function HomeScreen(): React.JSX.Element {
       toast.error(t('msg.error_import'));
     } finally {
       setImporting(false);
+    }
+  }
+
+  // P2.2 — Whole-vault backup export. Same blob-download flow as a drawer export,
+  // with the longer .clavis-vault file name; the download outcome is matched by token
+  // and the pending entry's kind selects the vault toast.
+  async function handleExportVault(): Promise<void> {
+    if (pendingExports.current.size > 0) {
+      toast.error(t('msg.export_pending'));
+      return;
+    }
+    setVaultBusy('export');
+    try {
+      const result = await api().exportVault();
+      if (!result.ok) {
+        toast.error(tError(result.error));
+        return;
+      }
+      const { token, content } = result.data;
+      const blob = new Blob([content], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const fileName = `${token}.clavis-vault`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      pendingExports.current.set(token, {
+        url,
+        fileName,
+        kind: 'vault',
+        timer: setTimeout(() => {
+          const pending = pendingExports.current.get(token);
+          if (!pending) return;
+          pendingExports.current.delete(token);
+          URL.revokeObjectURL(pending.url);
+          toast.error(t('msg.vault_export_failed'));
+        }, EXPORT_DOWNLOAD_FALLBACK_MS),
+      });
+      setShowVaultModal(false);
+    } catch {
+      toast.error(t('msg.vault_export_failed'));
+    } finally {
+      setVaultBusy(null);
+    }
+  }
+
+  // P2.2 — Whole-vault backup import: file dialog token, then import; the main
+  // process validates the whole file before writing and skips drawers that exist.
+  async function handleImportVault(): Promise<void> {
+    setVaultBusy('import');
+    try {
+      const dialog = await api().openVaultFile();
+      if (!dialog.ok) {
+        toast.error(tError(dialog.error));
+        return;
+      }
+      if (!dialog.data) return;
+      try {
+        const result = await api().importVault(dialog.data.token);
+        if (!result.ok) {
+          toast.error(tError(result.error));
+          return;
+        }
+        toast.success(
+          t('msg.vault_imported', {
+            imported: String(result.data.imported),
+            skipped: String(result.data.skipped),
+          })
+        );
+        setShowVaultModal(false);
+        await loadDrawers();
+      } catch {
+        toast.error(t('msg.error_import_vault'));
+      }
+    } catch {
+      toast.error(t('msg.error_import_vault'));
+    } finally {
+      setVaultBusy(null);
     }
   }
 
@@ -459,6 +541,13 @@ if (viewState) {
               className="px-3 py-1 text-sm text-gray-700 bg-gray-200 rounded hover:bg-gray-300 disabled:opacity-50"
             >
               {importing ? t('btn.importing') : t('btn.import')}
+            </button>
+            <button
+              onClick={() => setShowVaultModal(true)}
+              disabled={vaultBusy !== null}
+              className="px-3 py-1 text-sm text-gray-700 bg-gray-200 rounded hover:bg-gray-300 disabled:opacity-50"
+            >
+              {t('btn.vault')}
             </button>
               <Suspense fallback={<div className="w-5 h-5 animate-pulse bg-gray-200 rounded" />}>
                 <button
@@ -605,6 +694,24 @@ if (viewState) {
      {showCreditsModal && (
        <Suspense fallback={<div className="fixed inset-0 flex items-center justify-center bg-black/50" />}>
          <CreditsModal isOpen={showCreditsModal} onClose={() => setShowCreditsModal(false)} />
+       </Suspense>
+     )}
+
+     {showVaultModal && (
+       <Suspense fallback={<div className="fixed inset-0 flex items-center justify-center bg-black/50" />}>
+         <VaultModal
+           busy={vaultBusy}
+           onExport={() => {
+             reportFailure(handleExportVault(), t('msg.vault_export_failed'));
+           }}
+           onImport={() => {
+             reportFailure(handleImportVault(), t('msg.error_import_vault'));
+           }}
+           onClose={() => {
+             setShowVaultModal(false);
+             window.focus();
+           }}
+         />
        </Suspense>
      )}
    </div>

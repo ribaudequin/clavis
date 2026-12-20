@@ -30,6 +30,8 @@ vi.mock('../src/main/store.js', async (importOriginal) => {
     deleteDrawer: vi.fn(),
     readDrawerRaw: vi.fn(),
     importDrawerRaw: vi.fn(),
+    exportVaultRaw: vi.fn(),
+    importVaultRaw: vi.fn(),
     ensureDataDir: vi.fn(),
     // HYG-13b — MAX_DRAWER_FILE_SIZE is deliberately NOT overridden with a literal of
     // its own. The mock used to carry 20_004_096, which is a use of the number and
@@ -62,7 +64,7 @@ vi.mock('fs/promises', () => {
   };
 });
 
-import { registerIpcHandlers, __resetAllowedImportPaths } from '../src/main/ipc-handlers';
+import { registerIpcHandlers, __resetAllowedImportPaths, pendingExports } from '../src/main/ipc-handlers';
 import type { IpcListener } from '../src/main/ipc-handlers';
 import * as store from '../src/main/store';
 import { logger } from '../src/main/logger';
@@ -101,6 +103,9 @@ const API_BY_CHANNEL = {
   [CHANNELS.ACTIVITY_TICK]: 'reportActivity',
   [CHANNELS.OPEN_FILE_DIALOG]: 'openFile',
   [CHANNELS.IMPORT_DRAWER]: 'importDrawer',
+  [CHANNELS.EXPORT_VAULT]: 'exportVault',
+  [CHANNELS.OPEN_VAULT_FILE_DIALOG]: 'openVaultFile',
+  [CHANNELS.IMPORT_VAULT]: 'importVault',
   [CHANNELS.COPY_SECRET]: 'copySecret',
   [CHANNELS.RESTART_APP]: 'restartApp',
   [CHANNELS.GET_APP_VERSION]: 'getAppVersion',
@@ -1720,6 +1725,148 @@ describe('IPC handlers', () => {
     });
   });
 
+  describe('vault export/import channels (P2.2)', () => {
+    beforeEach(() => {
+      pendingExports.clear();
+      openMock.mockReset();
+    });
+
+    it('export-vault returns a token and content and remembers the pending export', async () => {
+      vi.mocked(store.exportVaultRaw).mockResolvedValue({ ok: true, data: '{"format":"clavis-vault"}' });
+
+      const result = await getHandler(CHANNELS.EXPORT_VAULT)({});
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error('expected ok');
+      expect(result.data.content).toBe('{"format":"clavis-vault"}');
+      expect(pendingExports.get(result.data.token)).toBe('{"format":"clavis-vault"}');
+    });
+
+    it('export-vault maps store failures to distinct error codes', async () => {
+      vi.mocked(store.exportVaultRaw).mockResolvedValueOnce({ ok: false, reason: 'too_large' });
+      const tooLarge = await getHandler(CHANNELS.EXPORT_VAULT)({});
+      expect(tooLarge.ok).toBe(false);
+      if (!tooLarge.ok) expect(tooLarge.error.code).toBe(ErrorCode.CONTENT_TOO_LARGE);
+
+      vi.mocked(store.exportVaultRaw).mockResolvedValueOnce({ ok: false, reason: 'unreadable' });
+      const unreadable = await getHandler(CHANNELS.EXPORT_VAULT)({});
+      expect(unreadable.ok).toBe(false);
+      if (!unreadable.ok) expect(unreadable.error.code).toBe(ErrorCode.DRAWER_UNREADABLE);
+    });
+
+    it('caps pendingExports oldest-out', async () => {
+      vi.mocked(store.exportVaultRaw).mockResolvedValue({ ok: true, data: 'vault' });
+      for (let i = 0; i < 12; i += 1) {
+        await getHandler(CHANNELS.EXPORT_VAULT)({});
+      }
+      expect(pendingExports.size).toBeLessThanOrEqual(8);
+    });
+
+    it('open-vault-file-dialog cancels with data:null and filters .clavis-vault', async () => {
+      const showOpenDialog = vi.fn().mockResolvedValue({ filePaths: [] });
+      handlers.clear();
+      registerIpcHandlers({
+        ipcMain: { handle: (channel, listener) => { handlers.set(channel, listener); } },
+        dialog: { showOpenDialog },
+      });
+
+      const result = await getHandler(CHANNELS.OPEN_VAULT_FILE_DIALOG)({});
+
+      expect(result).toEqual({ ok: true, data: null });
+      expect(showOpenDialog).toHaveBeenCalledWith({
+        properties: ['openFile'],
+        filters: [{ name: 'Clavis Vault', extensions: ['clavis-vault'] }],
+      });
+    });
+
+    it('import-vault imports through the one-shot token and returns counts', async () => {
+      const showOpenDialog = vi.fn().mockResolvedValue({ filePaths: ['/tmp/backup.clavis-vault'] });
+      handlers.clear();
+      registerIpcHandlers({
+        ipcMain: { handle: (channel, listener) => { handlers.set(channel, listener); } },
+        dialog: { showOpenDialog },
+      });
+      const dialogResult = await getHandler(CHANNELS.OPEN_VAULT_FILE_DIALOG)({});
+      expect(dialogResult.ok).toBe(true);
+      if (!dialogResult.ok || dialogResult.data === null) throw new Error('expected token');
+
+      const fileHandleMock = {
+        stat: vi.fn().mockResolvedValue({ isSymbolicLink: () => false, size: 100 }),
+        readFile: vi.fn().mockResolvedValue('{"format":"clavis-vault"}'),
+        close: vi.fn().mockResolvedValue(undefined),
+      };
+      openMock.mockResolvedValue(fileHandleMock);
+      vi.mocked(store.importVaultRaw).mockResolvedValue({ ok: true, imported: 2, skipped: 1 });
+
+      const handler = getHandler(CHANNELS.IMPORT_VAULT);
+      const result = await handler({}, dialogResult.data.token);
+
+      expect(result).toEqual({ ok: true, data: { imported: 2, skipped: 1 } });
+      expect(store.importVaultRaw).toHaveBeenCalledWith('{"format":"clavis-vault"}');
+      expect(fileHandleMock.close).toHaveBeenCalled();
+
+      const replay = await handler({}, dialogResult.data.token);
+      expect(replay.ok).toBe(false);
+      if (!replay.ok) expect(replay.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+    });
+
+    it('import-vault maps an invalid vault to INVALID_JSON', async () => {
+      const showOpenDialog = vi.fn().mockResolvedValue({ filePaths: ['/tmp/bad.clavis-vault'] });
+      handlers.clear();
+      registerIpcHandlers({
+        ipcMain: { handle: (channel, listener) => { handlers.set(channel, listener); } },
+        dialog: { showOpenDialog },
+      });
+      const dialogResult = await getHandler(CHANNELS.OPEN_VAULT_FILE_DIALOG)({});
+      if (!dialogResult.ok || dialogResult.data === null) throw new Error('expected token');
+      openMock.mockResolvedValue({
+        stat: vi.fn().mockResolvedValue({ isSymbolicLink: () => false, size: 10 }),
+        readFile: vi.fn().mockResolvedValue('nope'),
+        close: vi.fn().mockResolvedValue(undefined),
+      });
+      vi.mocked(store.importVaultRaw).mockResolvedValue({ ok: false, reason: 'invalid_format', imported: 0 });
+
+      const result = await getHandler(CHANNELS.IMPORT_VAULT)({}, dialogResult.data.token);
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe(ErrorCode.INVALID_JSON);
+    });
+
+    it('import-vault refuses a symlink and an oversized file before reading', async () => {
+      const showOpenDialog = vi.fn().mockResolvedValue({ filePaths: ['/tmp/x.clavis-vault'] });
+      handlers.clear();
+      registerIpcHandlers({
+        ipcMain: { handle: (channel, listener) => { handlers.set(channel, listener); } },
+        dialog: { showOpenDialog },
+      });
+      const first = await getHandler(CHANNELS.OPEN_VAULT_FILE_DIALOG)({});
+      if (!first.ok || first.data === null) throw new Error('expected token');
+      const symlinkHandle = {
+        stat: vi.fn().mockResolvedValue({ isSymbolicLink: () => true, size: 10 }),
+        readFile: vi.fn(),
+        close: vi.fn().mockResolvedValue(undefined),
+      };
+      openMock.mockResolvedValueOnce(symlinkHandle);
+      const symlinkResult = await getHandler(CHANNELS.IMPORT_VAULT)({}, first.data.token);
+      expect(symlinkResult.ok).toBe(false);
+      if (!symlinkResult.ok) expect(symlinkResult.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+      expect(symlinkHandle.readFile).not.toHaveBeenCalled();
+
+      const second = await getHandler(CHANNELS.OPEN_VAULT_FILE_DIALOG)({});
+      if (!second.ok || second.data === null) throw new Error('expected token');
+      const bigHandle = {
+        stat: vi.fn().mockResolvedValue({ isSymbolicLink: () => false, size: store.MAX_VAULT_FILE_SIZE + 1 }),
+        readFile: vi.fn(),
+        close: vi.fn().mockResolvedValue(undefined),
+      };
+      openMock.mockResolvedValueOnce(bigHandle);
+      const bigResult = await getHandler(CHANNELS.IMPORT_VAULT)({}, second.data.token);
+      expect(bigResult.ok).toBe(false);
+      if (!bigResult.ok) expect(bigResult.error.code).toBe(ErrorCode.CONTENT_TOO_LARGE);
+      expect(bigHandle.readFile).not.toHaveBeenCalled();
+    });
+  });
+
   describe('handler registration', () => {
     it('registers all expected channels', () => {
       const expected: Channel[] = [
@@ -1733,6 +1880,9 @@ describe('IPC handlers', () => {
         CHANNELS.EXPORT_DRAWER,
         CHANNELS.OPEN_FILE_DIALOG,
         CHANNELS.IMPORT_DRAWER,
+        CHANNELS.EXPORT_VAULT,
+        CHANNELS.OPEN_VAULT_FILE_DIALOG,
+        CHANNELS.IMPORT_VAULT,
         CHANNELS.ACTIVITY_TICK,
         CHANNELS.COPY_SECRET,
         CHANNELS.RESTART_APP,

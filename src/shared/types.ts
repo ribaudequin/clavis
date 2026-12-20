@@ -118,6 +118,13 @@ export interface ElectronAPI {
   // P1.1 — Reports user activity so the main process can reset its idle-lock
   // timer while a drawer is open.
   reportActivity: () => Promise<Result<void>>;
+  // P2.2 — Whole-vault backup (.clavis-vault). Export returns a token + content,
+  // like exportDrawer; the download outcome arrives on onExportDownloadDone and is
+  // matched by token. Import reports how many drawers were imported and how many
+  // were skipped because a drawer with the same id already existed.
+  exportVault: () => Promise<Result<{ token: string; content: string }>>;
+  openVaultFile: () => Promise<Result<{ token: string; fileName: string } | null>>;
+  importVault: (token: string) => Promise<Result<{ imported: number; skipped: number }>>;
   // P1.2 — Copies a secret to the clipboard from the main process; the clipboard
   // is cleared automatically after a short delay (see COPY_SECRET_CLEAR_MS).
   copySecret: (text: string) => Promise<Result<void>>;
