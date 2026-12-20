@@ -163,7 +163,7 @@ describe('HomeScreen — vault backup (P2.2)', () => {
     }));
     const importVault = vi.fn(async (): Promise<Result<{ imported: number; skipped: number }>> => ({
       ok: false,
-      error: { code: 'INVALID_JSON' as never, message: 'Vault file is not a valid Clavis vault' },
+      error: { code: 'VAULT_INVALID' as never, message: 'Vault file is not a valid Clavis vault' },
     }));
     window.electronAPI = { ...window.electronAPI, openVaultFile, importVault };
     render(<HomeScreen />);
@@ -172,7 +172,87 @@ describe('HomeScreen — vault backup (P2.2)', () => {
     fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
     fireEvent.click(await screen.findByRole('button', { name: t('btn.import_vault') }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t('error.invalid_json')));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t('error.vault_invalid')));
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('reports a partial import with the count written so far and reloads the list', async () => {
+    const listDrawers = vi.fn(async (): Promise<Result<DrawerListItem[]>> => ({ ok: true, data: mockDrawers }));
+    const openVaultFile = vi.fn(async (): Promise<Result<{ token: string; fileName: string } | null>> => ({
+      ok: true,
+      data: { token: 'import-token', fileName: 'backup.clavis-vault' },
+    }));
+    const importVault = vi.fn(async (): Promise<Result<{ imported: number; skipped: number }>> => ({
+      ok: false,
+      error: { code: 'WRITE_FAILED' as never, message: 'Failed to write vault drawers', details: { imported: 3 } },
+    }));
+    window.electronAPI = { ...window.electronAPI, listDrawers, openVaultFile, importVault };
+    render(<HomeScreen />);
+    await screen.findByText('No drawers created.');
+
+    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('btn.import_vault') }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t('msg.vault_import_partial', { imported: '3' })));
+    await waitFor(() => expect(listDrawers).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('names the drawer that blocks a vault export', async () => {
+    const exportVault = vi.fn(async (): Promise<Result<{ token: string; content: string }>> => ({
+      ok: false,
+      error: { code: 'VAULT_BAD_DRAWER' as never, message: 'Drawer "Banco" could not be included in the vault', details: { title: 'Banco' } },
+    }));
+    window.electronAPI = { ...window.electronAPI, exportVault };
+    render(<HomeScreen />);
+    await screen.findByText('No drawers created.');
+
+    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('btn.export_vault') }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t('error.vault_bad_drawer', { title: 'Banco' })));
+    expect(clickedDownloads).toEqual([]);
+  });
+
+  it('starts only one vault export when Export is clicked twice before the IPC call resolves', async () => {
+    let resolveExport: (value: Result<{ token: string; content: string }>) => void = () => {};
+    const exportVault = vi.fn(
+      () =>
+        new Promise<Result<{ token: string; content: string }>>((resolve) => {
+          resolveExport = resolve;
+        })
+    );
+    window.electronAPI = { ...window.electronAPI, exportVault };
+    render(<HomeScreen />);
+    await screen.findByText('No drawers created.');
+
+    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    const exportButton = await screen.findByRole('button', { name: t('btn.export_vault') });
+    fireEvent.click(exportButton);
+    fireEvent.click(exportButton);
+
+    expect(exportVault).toHaveBeenCalledOnce();
+    resolveExport({ ok: true, data: { token: 'vault-token', content: '{}' } });
+    await waitFor(() => expect(clickedDownloads).toEqual(['vault-token.clavis-vault']));
+  });
+
+  it('reports an export that never finishes after the fallback delay', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<HomeScreen />);
+      await screen.findByText('No drawers created.');
+
+      fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+      fireEvent.click(await screen.findByRole('button', { name: t('btn.export_vault') }));
+      await waitFor(() => expect(clickedDownloads).toEqual(['vault-token.clavis-vault']));
+
+      vi.advanceTimersByTime(30_000);
+
+      expect(toast.error).toHaveBeenCalledWith(t('msg.vault_export_failed'));
+      expect(revokedUrls).toEqual(['blob:vault']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

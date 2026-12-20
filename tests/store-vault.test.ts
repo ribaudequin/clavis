@@ -140,6 +140,33 @@ describe('vault export/import (store)', () => {
     expect(JSON.parse(raw).title).toBe('Original');
   });
 
+  it('rejects an envelope with an unexpected field', async () => {
+    const exported = await exportVaultRaw();
+    if (!exported.ok) throw new Error('expected export ok');
+    const envelope = { ...JSON.parse(exported.data), extra: true };
+
+    setDataDir(dirB);
+    expect(await importVaultRaw(JSON.stringify(envelope))).toEqual({
+      ok: false,
+      reason: 'invalid_format',
+      imported: 0,
+    });
+  });
+
+  it('names the drawer that blocks a vault export', async () => {
+    const ok = await createDrawer('Banco', 'StrongVault1!x');
+    const bad = await createDrawer('Estragada', 'StrongVault1!x');
+    // Passes the schema (positive integer) but falls below the KDF lower bound,
+    // so listDrawers still lists it and exportVaultRaw is the layer that refuses.
+    const record = JSON.parse(await fs.readFile(getDrawerFilePath(bad.id), 'utf8'));
+    record.keyDerivation.iterations = 1;
+    await fs.writeFile(getDrawerFilePath(bad.id), JSON.stringify(record, null, 2), 'utf8');
+
+    const exported = await exportVaultRaw();
+    expect(exported).toEqual({ ok: false, reason: 'bad_drawer', title: 'Estragada' });
+    expect(ok.id).toBeTruthy();
+  });
+
   it('rejects a vault above the drawer count limit', async () => {
     setDataDir(dirB);
     const content = JSON.stringify({

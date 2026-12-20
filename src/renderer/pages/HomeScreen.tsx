@@ -81,6 +81,11 @@ function HomeScreen(): React.JSX.Element {
     new Map<string, { url: string; fileName: string; kind: 'drawer' | 'vault'; timer: ReturnType<typeof setTimeout> }>()
   );
 
+  // Set synchronously before the first await of a vault export, so a second click
+  // that lands before React re-renders the disabled buttons cannot start a second
+  // export (the pendingExports check alone runs before the IPC round trip).
+  const vaultExportInFlight = useRef(false);
+
   const api = (): ElectronAPI => window.electronAPI;
 
   // P1.3 — The list is filtered in the renderer: the main process has no search IPC
@@ -338,10 +343,18 @@ function HomeScreen(): React.JSX.Element {
       toast.error(t('msg.export_pending'));
       return;
     }
+    if (vaultExportInFlight.current) return;
+    vaultExportInFlight.current = true;
     setVaultBusy('export');
     try {
       const result = await api().exportVault();
       if (!result.ok) {
+        if (result.error.code === ErrorCode.VAULT_BAD_DRAWER) {
+          const details = result.error.details as { title?: unknown } | undefined;
+          const title = typeof details?.title === 'string' ? details.title : '';
+          toast.error(title ? t('error.vault_bad_drawer', { title }) : t('error.vault_bad_drawer_unknown'));
+          return;
+        }
         toast.error(tError(result.error));
         return;
       }
@@ -369,6 +382,7 @@ function HomeScreen(): React.JSX.Element {
     } catch {
       toast.error(t('msg.vault_export_failed'));
     } finally {
+      vaultExportInFlight.current = false;
       setVaultBusy(null);
     }
   }
@@ -387,6 +401,17 @@ function HomeScreen(): React.JSX.Element {
       try {
         const result = await api().importVault(dialog.data.token);
         if (!result.ok) {
+          // A partial import already wrote some drawers; tell the user how many and
+          // reload the list so those drawers show up.
+          if (result.error.code === ErrorCode.WRITE_FAILED) {
+            const details = result.error.details as { imported?: unknown } | undefined;
+            if (typeof details?.imported === 'number' && details.imported > 0) {
+              toast.error(t('msg.vault_import_partial', { imported: String(details.imported) }));
+              setShowVaultModal(false);
+              await loadDrawers();
+              return;
+            }
+          }
           toast.error(tError(result.error));
           return;
         }
