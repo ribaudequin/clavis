@@ -31,6 +31,9 @@ const api: ElectronAPI = {
     };
   },
   importDrawer: (token: string) => ipcRenderer.invoke(CHANNELS.IMPORT_DRAWER, token),
+  exportVault: () => ipcRenderer.invoke(CHANNELS.EXPORT_VAULT),
+  openVaultFile: () => ipcRenderer.invoke(CHANNELS.OPEN_VAULT_FILE_DIALOG),
+  importVault: (token: string) => ipcRenderer.invoke(CHANNELS.IMPORT_VAULT, token),
   reportActivity: () => ipcRenderer.invoke(CHANNELS.ACTIVITY_TICK),
   copySecret: (text: string) => ipcRenderer.invoke(CHANNELS.COPY_SECRET, text),
   openFile: () => ipcRenderer.invoke(CHANNELS.OPEN_FILE_DIALOG),

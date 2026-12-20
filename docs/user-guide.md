@@ -11,6 +11,30 @@
   (code points) and **10 M UTF-8 bytes**. The same count of characters can weigh more than the byte limit allows
   — `ã` is one character and two bytes — so the counter shown next to the editor is not the only limit that matters.
 - Import / Export: `.clavis` encrypted files. Import never overwrites an existing drawer.
+- Backup: the **Backup** button in the header exports or imports the whole vault as one `.clavis-vault` file (see [Vault backup](#vault-backup-clavis-vault)).
+
+## Vault backup (.clavis-vault)
+
+**Backup → Export vault** writes `token.clavis-vault` to the Downloads folder. The file holds every drawer in one
+JSON envelope:
+
+```json
+{
+  "format": "clavis-vault",
+  "version": 1,
+  "exportedAt": 1766000000000,
+  "drawers": [ /* raw EncryptedDrawer records, one per drawer */ ]
+}
+```
+
+Each drawer stays encrypted with its own password — there is no master password, and you still need each drawer's
+password to open it. Titles, icons and timestamps are plaintext in the file (the same metadata a single `.clavis`
+export already carries).
+
+**Backup → Import vault** reads a `.clavis-vault` file. The whole file is validated before anything is written;
+a corrupt or invalid file imports nothing. Drawers whose id already exists — including repeated ids inside the
+same file — are skipped and counted in the report: `Vault imported: N imported, M skipped.` Nothing is ever
+overwritten. Limits: up to 1 000 drawers and 256 MB per vault file.
 
 ## Backups
 Clavis keeps **three generations of backup** for every drawer, written alongside the live `.clavis` file in the

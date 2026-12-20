@@ -67,6 +67,9 @@ function buildStub(): Window['electronAPI'] {
     getAppVersion: async (): Promise<Result<string>> => ({ ok: true, data: '0.0.0' }),
     checkUpdate: async (): Promise<Result<{ tag_name?: string } | null>> => ({ ok: true, data: null }),
     copySecret: async (): Promise<Result<void>> => ({ ok: true, data: undefined }),
+    exportVault: async (): Promise<Result<{ token: string; content: string }>> => ({ ok: true, data: { token: 'test-token', content: '' } }),
+    openVaultFile: async (): Promise<Result<{ token: string; fileName: string } | null>> => ({ ok: true, data: null }),
+    importVault: async (): Promise<Result<{ imported: number; skipped: number }>> => ({ ok: true, data: { imported: 0, skipped: 0 } }),
     // HYG-24 — The export download's outcome. No test here exports anything, so the
     // listener is a no-op that hands back the unsubscribe the renderer calls on unmount.
     onExportDownloadDone: () => () => {},

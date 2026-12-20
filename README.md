@@ -40,7 +40,7 @@ Everything stays on your machine. Drawers are encrypted with AES-256-GCM, each o
 - **Encrypted Drawers**: Store data in encrypted "drawers" (passwords, PINs, bank details, etc.)
 - **Per-Drawer Passwords**: Every drawer has its own password. There is no global master password.
 - **Automatic Backups**: Three generations of encrypted backups (`.bak`, `.bak.1`, `.bak.2`) rotated on every save, with auto-recovery on startup if a drawer file is missing
-- **Export & Import**: Back up any drawer as an encrypted `.clavis` file and import it back later
+- **Export & Import**: Back up any drawer as an encrypted `.clavis` file and import it back later — or export/import the whole vault as one `.clavis-vault` file (each drawer keeps its own password; existing drawers are never overwritten)
 - **Deterministic Icons**: Each drawer gets a 3×3 colour grid generated from a hash of its own ID — the same drawer always looks the same
 - **Unsaved-Changes Guard**: Leaving an edited drawer asks whether to save, discard, or cancel
 - **Crash Resilience**: Main-process crash hooks log unexpected errors and show a user-facing dialog before exit

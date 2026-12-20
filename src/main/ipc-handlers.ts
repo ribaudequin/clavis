@@ -16,6 +16,9 @@ import {
   deleteDrawer,
   readDrawerRaw,
   importDrawerRaw,
+  exportVaultRaw,
+  importVaultRaw,
+  MAX_VAULT_FILE_SIZE,
   DrawerAlreadyExistsError,
   FileTooLargeError,
   MAX_DRAWER_FILE_SIZE,
@@ -34,6 +37,7 @@ import {
   DrawerIdSchema,
   ExportDrawerSchema,
   ImportDrawerSchema,
+  ImportVaultSchema,
   CopySecretSchema,
 } from './validation.js';
 import { Result, ErrorCode, DrawerListItem, EncryptedDrawer } from '../shared/types.js';
@@ -49,9 +53,39 @@ const importTimers: NodeJS.Timeout[] = [];
 // SEC-04 — cap the token map to prevent unbounded growth from cancelled/stuck dialogs
 const MAX_IMPORT_TOKENS = 8;
 
-// UX-06 — Export tokens -> content. Populated by export-drawer handler; cleaned up
-// by downloads.ts when the download completes (so the blob URL can be revoked).
+// UX-06 / P2.2 — Export tokens -> content (single drawers and vaults share this map;
+// tokens are UUIDs and each export gets its own). Populated by export-drawer and
+// export-vault; cleaned up by downloads.ts when the download completes (so the blob
+// URL can be revoked). Capped oldest-out so a stream of downloads that never end
+// cannot grow the map without bound.
 export const pendingExports = new Map<string, string>(); // token -> content
+const MAX_PENDING_EXPORTS = 8;
+
+function rememberPendingExport(token: string, content: string): void {
+  if (pendingExports.size >= MAX_PENDING_EXPORTS) {
+    const oldest = pendingExports.keys().next().value;
+    if (oldest !== undefined) pendingExports.delete(oldest);
+  }
+  pendingExports.set(token, content);
+}
+
+// One-shot dialog token for an allowed import path, with the existing token cap and
+// five-minute expiry shared by drawer and vault imports.
+function rememberImportPath(filePath: string): string {
+  const token = randomUUID();
+  if (allowedImportPaths.size >= MAX_IMPORT_TOKENS) {
+    const oldest = allowedImportPaths.keys().next().value;
+    if (oldest) allowedImportPaths.delete(oldest);
+  }
+  allowedImportPaths.set(token, filePath);
+  const timer = setTimeout(() => {
+    allowedImportPaths.delete(token);
+    const idx = importTimers.indexOf(timer);
+    if (idx >= 0) importTimers.splice(idx, 1);
+  }, 5 * 60 * 1000);
+  importTimers.push(timer);
+  return token;
+}
 
 // Without a deadline a stalled GitHub request leaves the check-update promise
 // unsettled forever: CreditsModal awaits it inside Promise.allSettled, so the
@@ -604,12 +638,150 @@ export function registerIpcHandlers(deps: IpcDeps): void {
           };
         }
         const token = randomUUID();
-        pendingExports.set(token, result.data);
+        rememberPendingExport(token, result.data);
         logger.info('Drawer exported', { id, token });
         return { ok: true, data: { token, content: result.data } };
       },
       { code: ErrorCode.WRITE_FAILED, message: 'Failed to export drawer' },
       { context: { id } },
+    ),
+  );
+
+  // P2.2 — Whole-vault backup: every drawer's raw encrypted record in one file.
+  // Vault exports share the download outcome push and pendingExports map with a
+  // single-drawer export, matched by token.
+  ipcMain.handle(CHANNELS.EXPORT_VAULT, async (): Promise<Result<{ token: string; content: string }>> => {
+    try {
+      const result = await exportVaultRaw();
+      if (!result.ok) {
+        if (result.reason === 'too_large') {
+          return {
+            ok: false,
+            error: { code: ErrorCode.CONTENT_TOO_LARGE, message: 'Vault file exceeds the maximum size' },
+          };
+        }
+        if (result.reason === 'invalid') {
+          return {
+            ok: false,
+            error: { code: ErrorCode.INVALID_JSON, message: 'A drawer could not be included in the vault' },
+          };
+        }
+        return {
+          ok: false,
+          error: { code: ErrorCode.DRAWER_UNREADABLE, message: 'Drawers could not be read' },
+        };
+      }
+      const token = randomUUID();
+      rememberPendingExport(token, result.data);
+      logger.info('Vault exported', { token });
+      return { ok: true, data: { token, content: result.data } };
+    } catch (e) {
+      logger.error('export-vault failed', { error: e instanceof Error ? e.message : String(e) });
+      return { ok: false, error: { code: ErrorCode.WRITE_FAILED, message: 'Failed to export vault' } };
+    }
+  });
+
+  ipcMain.handle(CHANNELS.OPEN_VAULT_FILE_DIALOG, async (): Promise<Result<{ token: string; fileName: string } | null>> => {
+    try {
+      logger.debug('IPC handler called', { handler: 'open-vault-file-dialog' });
+      const result = await dialog.showOpenDialog({
+        properties: ['openFile'],
+        filters: [{ name: 'Clavis Vault', extensions: ['clavis-vault'] }],
+      });
+      const filePath = result.filePaths[0];
+      if (!filePath) {
+        logger.debug('Vault file dialog cancelled', {});
+        return { ok: true, data: null };
+      }
+      const token = rememberImportPath(filePath);
+      logger.debug('Vault file dialog completed', { fileName: path.basename(filePath) });
+      return { ok: true, data: { token, fileName: path.basename(filePath) } };
+    } catch (e) {
+      logger.error('open-vault-file-dialog failed', { error: e instanceof Error ? e.message : String(e) });
+      return {
+        ok: false,
+        error: { code: ErrorCode.FILE_NOT_FOUND, message: 'Failed to open file dialog' },
+      };
+    }
+  });
+
+  ipcMain.handle(CHANNELS.IMPORT_VAULT, async (_e, token: string): Promise<Result<{ imported: number; skipped: number }>> =>
+    handleValidated(
+      'import-vault',
+      ImportVaultSchema,
+      { token },
+      async (validated) => {
+        const filePath = allowedImportPaths.get(validated.token);
+        if (!filePath) {
+          logger.warn('import-vault: invalid or expired token', {});
+          return {
+            ok: false,
+            error: { code: ErrorCode.VALIDATION_ERROR, message: 'Invalid or expired import token' },
+          };
+        }
+        allowedImportPaths.delete(validated.token);
+
+        try {
+          // Same O_NOFOLLOW open-once pattern as import-drawer: no TOCTOU between the
+          // symlink/size checks and the read, and no symlink is followed.
+          const flags = fs.constants.O_RDONLY | (process.platform === 'win32' ? 0 : fs.constants.O_NOFOLLOW);
+          const handle = await fs.open(filePath, flags);
+          try {
+            const stat = await handle.stat();
+            if (stat.isSymbolicLink()) {
+              logger.warn('import-vault: refusing symlink', { fileName: path.basename(filePath) });
+              return {
+                ok: false,
+                error: { code: ErrorCode.VALIDATION_ERROR, message: 'Refusing to import a symbolic link' },
+              };
+            }
+            if (stat.size > MAX_VAULT_FILE_SIZE) {
+              logger.warn('import-vault: file too large', { fileName: path.basename(filePath), size: stat.size });
+              return {
+                ok: false,
+                error: { code: ErrorCode.CONTENT_TOO_LARGE, message: 'Vault file too large' },
+              };
+            }
+            const fileContent = await handle.readFile('utf8');
+            const result = await importVaultRaw(fileContent);
+            if (!result.ok) {
+              if (result.reason === 'too_large' || result.reason === 'limit_exceeded') {
+                return {
+                  ok: false,
+                  error: {
+                    code: ErrorCode.CONTENT_TOO_LARGE,
+                    message: result.reason === 'limit_exceeded' ? 'Vault contains too many drawers' : 'Vault file too large',
+                  },
+                };
+              }
+              if (result.reason === 'write_failed') {
+                return {
+                  ok: false,
+                  error: {
+                    code: ErrorCode.WRITE_FAILED,
+                    message: 'Failed to write vault drawers',
+                    details: { imported: result.imported },
+                  },
+                };
+              }
+              return {
+                ok: false,
+                error: { code: ErrorCode.INVALID_JSON, message: 'Vault file is not a valid Clavis vault' },
+              };
+            }
+            return { ok: true, data: { imported: result.imported, skipped: result.skipped } };
+          } finally {
+            await handle.close();
+          }
+        } catch (e) {
+          logger.error('import-vault read failed', { error: e instanceof Error ? e.message : String(e) });
+          return {
+            ok: false,
+            error: { code: ErrorCode.FILE_NOT_FOUND, message: 'Failed to read vault file' },
+          };
+        }
+      },
+      { code: ErrorCode.WRITE_FAILED, message: 'Failed to import vault' },
     ),
   );
 
@@ -626,20 +798,8 @@ export function registerIpcHandlers(deps: IpcDeps): void {
         return { ok: true, data: null };
       }
 
-      const token = randomUUID();
       // SEC-04 — cap the map (oldest-out is fine: a token is single-use)
-      if (allowedImportPaths.size >= MAX_IMPORT_TOKENS) {
-        const oldest = allowedImportPaths.keys().next().value;
-        if (oldest) allowedImportPaths.delete(oldest);
-      }
-      allowedImportPaths.set(token, filePath);
-
-      const timer = setTimeout(() => {
-        allowedImportPaths.delete(token);
-        const idx = importTimers.indexOf(timer);
-        if (idx >= 0) importTimers.splice(idx, 1);
-      }, 5 * 60 * 1000);
-      importTimers.push(timer);
+      const token = rememberImportPath(filePath);
 
       logger.debug('File dialog completed', { fileName: path.basename(filePath) });
       return { ok: true, data: { token, fileName: path.basename(filePath) } };

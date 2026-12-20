@@ -62,3 +62,17 @@ export const EncryptedDrawerSchema = z.object({
 // ARCH-04 — The one TypeScript shape for a drawer, derived from the schema so the two
 // cannot disagree. Re-exported from shared/types.ts for callers that import types there.
 export type EncryptedDrawer = z.infer<typeof EncryptedDrawerSchema>;
+
+// P2.2 — The whole-vault backup envelope (.clavis-vault). Each entry is a raw
+// EncryptedDrawer; the store validates every entry with EncryptedDrawerSchema and
+// the size/KDF/ciphertext bounds before writing anything. `drawers` is typed as
+// unknown[] here so the store can reject a bad entry as a whole-vault failure
+// instead of a partial parse.
+export const VAULT_FORMAT = 'clavis-vault';
+export const VAULT_VERSION = 1;
+export const VaultFileSchema = z.object({
+  format: z.literal(VAULT_FORMAT),
+  version: z.literal(VAULT_VERSION),
+  exportedAt: z.number().int().nonnegative(),
+  drawers: z.array(z.unknown()),
+});

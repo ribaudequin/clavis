@@ -79,6 +79,11 @@ export const ImportDrawerSchema = z.object({
   token: z.string().uuid('Invalid import token'),
 });
 
+// P2.2 — The vault import uses the same one-shot dialog token as a drawer import.
+export const ImportVaultSchema = z.object({
+  token: z.string().uuid('Invalid import token'),
+});
+
 // P1.2 — Text handed to the clipboard. Same code-point ceiling as drawer content:
 // the only text the app copies is drawer content, and an empty string must not
 // overwrite the user's clipboard.
@@ -93,4 +98,5 @@ export type ChangeDrawerPasswordInput = z.infer<typeof ChangeDrawerPasswordSchem
 export type DeleteDrawerInput = z.infer<typeof DeleteDrawerSchema>;
 export type ExportDrawerInput = z.infer<typeof ExportDrawerSchema>;
 export type ImportDrawerInput = z.infer<typeof ImportDrawerSchema>;
+export type ImportVaultInput = z.infer<typeof ImportVaultSchema>;
 export type CopySecretInput = z.infer<typeof CopySecretSchema>;

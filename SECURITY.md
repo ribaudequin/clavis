@@ -165,6 +165,13 @@ frame-ancestors 'none'; connect-src 'self';
 - **Copy content clears itself.** The explicit **Copy content** button on an open drawer sends the text to the main process (`copy-secret` channel), which writes it to the clipboard with Electron's `clipboard.writeText` and clears it after **30 s** if the clipboard still holds that same text. A new copy replaces the pending timer; quitting clears the clipboard if it still holds the copied secret (`clearClipboardTimer` on `will-quit`).
 - **Residual limitation:** OS clipboard history and clipboard managers (Windows Cloud Clipboard, Klipper, macOS clipboard managers) can keep a copy of the secret even after the app clears the clipboard. Only plain text is written (no HTML flavour). The normal textarea context-menu **Copy** is unchanged and is not auto-cleared.
 
+### Whole-vault backup (.clavis-vault)
+
+- **Format:** one JSON envelope with `format: "clavis-vault"`, `version: 1`, `exportedAt` and a `drawers` array of raw `EncryptedDrawer` records. Every drawer keeps its own password, KDF metadata and ciphertext; there is no master password and no re-encryption.
+- **Metadata is plaintext in the one file:** drawer titles, icons and timestamps are plaintext fields of each record, exactly as in a single-drawer `.clavis` export. Anyone who can read the vault file sees every title; content stays AES-256-GCM ciphertext.
+- **Same download path as a single export:** the vault goes through the renderer Blob download (`token.clavis-vault` in the Downloads folder), so it gets no `0o600` mode — see Known Limitation 3.
+- **Import validates before writing:** the envelope, drawer count (max 1000), total size (max 256 MB), every entry (`EncryptedDrawerSchema`), KDF bounds, ciphertext cap and each per-drawer size cap are checked before the first file is written; one bad entry fails the whole import and writes nothing. Paths are derived from each entry's validated UUID only (no path traversal, no symlink following), each write goes through `withDrawerLock` + `atomicWrite`, and existing drawer ids or duplicate ids inside the vault are skipped and reported (`imported`, `skipped`) — never overwritten. If a write fails partway, each drawer already written is a complete atomic file and the import reports failure with the count imported so far.
+
 ### Network posture
 
 The application makes **exactly one outbound request**, from the main process:
@@ -216,7 +223,7 @@ Described in full under [Content-Security-Policy](#content-security-policy) abov
 
 Export never writes the destination file from the main process. The raw drawer JSON is returned over IPC (`ipc-handlers.ts`, `EXPORT_DRAWER`) and handed to Chromium as a `Blob`, which triggers an `<a download>` (`HomeScreen.tsx`); Chromium creates the file in the OS downloads folder with its own default permissions, and the `0o600` mode described under [Filesystem permissions](#filesystem-permissions) never reaches it. On Linux and macOS no restrictive mode is applied to it, so it lands with the creating process's default — commonly `0o644`, readable by other local accounts.
 
-**What this exposes is metadata, not content.** The drawer body is AES-256-GCM ciphertext, so a readable export still discloses nothing without the password. What it does disclose is the plaintext metadata listed under [Notes](#notes): the drawer title, the creation and update timestamps, and the icon colour data.
+**What this exposes is metadata, not content.** The drawer body is AES-256-GCM ciphertext, so a readable export still discloses nothing without the password. What it does disclose is the plaintext metadata listed under [Notes](#notes): the drawer title, the creation and update timestamps, and the icon colour data. A whole-vault export (`.clavis-vault`, `EXPORT_VAULT`) uses the same Blob download and collects that metadata for **all** drawers in one file.
 
 ### 4. The published artifacts cover two architectures, and the published files are still not the ones under test
 

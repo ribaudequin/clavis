@@ -91,6 +91,21 @@ describe('the download observer', () => {
     });
   });
 
+  it('strips the longer .clavis-vault extension from a vault export filename', () => {
+    const { window, send } = makeWindow();
+    observeDownloads(() => window);
+
+    const item = makeItem('vault-token.clavis-vault');
+    willDownloadListeners[0]({}, item);
+    item.doneListener?.({}, 'completed');
+
+    expect(send).toHaveBeenCalledExactlyOnceWith(CHANNELS.EXPORT_DOWNLOAD_DONE, {
+      fileName: 'vault-token.clavis-vault',
+      outcome: 'completed',
+      token: 'vault-token',
+    });
+  });
+
   it('reports an interrupted download as interrupted, not as a success', () => {
     // The whole reason the renderer waits: an export that did not write the file has
     // to arrive as a failure, because the renderer is what tells the user.
