@@ -6,6 +6,7 @@ import { t, tError } from '../../i18n';
 import { toast } from 'react-hot-toast';
 import { isPasswordCompliant, validateVaultPassword } from '../../shared/password-policy';
 import PasswordStrengthMeter from './PasswordStrengthMeter';
+import { generateSecret, type GeneratedSecretKind } from '../utils/generator';
 
 interface CreateDrawerModalProps {
   onClose: () => void;
@@ -32,8 +33,12 @@ function CreateDrawerModal({ onClose, onCreated, existingTitles }: CreateDrawerM
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [duplicateTitle, setDuplicateTitle] = useState<string | null>(null);
+  // P2.4 — When the user has already typed a password, generating a new one waits
+  // for an inline confirmation instead of silently discarding their input.
+  const [pendingReplace, setPendingReplace] = useState<GeneratedSecretKind | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const changeTitleRef = useRef<HTMLButtonElement>(null);
+  const cancelReplaceRef = useRef<HTMLButtonElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
 
   useFocusTrap(modalRef, { isActive: true });
@@ -49,6 +54,49 @@ function CreateDrawerModal({ onClose, onCreated, existingTitles }: CreateDrawerM
       changeTitleRef.current?.focus();
     }
   }, [duplicateTitle]);
+
+  // The replace confirmation focuses Cancel first — the safe action for a stray Enter.
+  useEffect(() => {
+    if (pendingReplace !== null) {
+      cancelReplaceRef.current?.focus();
+    }
+  }, [pendingReplace]);
+
+  function applyGenerated(kind: GeneratedSecretKind): void {
+    let generated: string;
+    try {
+      generated = generateSecret(kind);
+    } catch {
+      toast.error(t('msg.generate_failed'));
+      return;
+    }
+    setPassword(generated);
+    setConfirmPassword(generated);
+    setPendingReplace(null);
+  }
+
+  function handleGenerate(kind: GeneratedSecretKind): void {
+    if (isLoading) return;
+    if (password !== '') {
+      setPendingReplace(kind);
+      return;
+    }
+    applyGenerated(kind);
+  }
+
+  async function handleCopyPassword(): Promise<void> {
+    if (password === '') return;
+    try {
+      const result = await window.electronAPI.copySecret(password);
+      if (!result.ok) {
+        toast.error(t('msg.copy_failed'));
+        return;
+      }
+      toast.success(t('msg.secret_copied'));
+    } catch {
+      toast.error(t('msg.copy_failed'));
+    }
+  }
 
   async function createDrawer(): Promise<void> {
     setIsLoading(true);
@@ -143,7 +191,10 @@ function CreateDrawerModal({ onClose, onCreated, existingTitles }: CreateDrawerM
                   id="drawer-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setPendingReplace(null);
+                  }}
                   disabled={isLoading}
                   className="w-full border border-input rounded px-2 py-1 text-sm pr-8 disabled:opacity-50"
                   placeholder={t('label.password')}
@@ -160,6 +211,57 @@ function CreateDrawerModal({ onClose, onCreated, existingTitles }: CreateDrawerM
                   {showPassword ? <EyeClosedIcon /> : <EyeOpenIcon />}
                 </button>
               </div>
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleGenerate('password')}
+                  disabled={isLoading}
+                  className="px-2 py-1 text-xs text-gray-600 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50"
+                >
+                  {t('btn.generate_password')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleGenerate('numeric-code')}
+                  disabled={isLoading}
+                  className="px-2 py-1 text-xs text-gray-600 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50"
+                >
+                  {t('btn.generate_code')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyPassword}
+                  disabled={isLoading || password === ''}
+                  className="px-2 py-1 text-xs text-gray-600 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50"
+                  aria-label={t('label.copy_password')}
+                >
+                  {t('btn.copy_secret')}
+                </button>
+              </div>
+              {pendingReplace !== null && (
+                <div role="alert" className="mt-2 bg-yellow-50 border border-yellow-700 rounded p-2">
+                  <p className="text-xs text-yellow-800">{t('msg.replace_password_confirm')}</p>
+                  <div className="flex justify-end gap-2 mt-2">
+                    <button
+                      ref={cancelReplaceRef}
+                      type="button"
+                      onClick={() => setPendingReplace(null)}
+                      disabled={isLoading}
+                      className="px-2 py-1 text-xs text-gray-600 hover:bg-gray-100 rounded disabled:opacity-50"
+                    >
+                      {t('btn.cancel')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyGenerated(pendingReplace)}
+                      disabled={isLoading}
+                      className="px-2 py-1 text-xs text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {t('btn.replace')}
+                    </button>
+                  </div>
+                </div>
+              )}
               <PasswordStrengthMeter password={password} />
             </div>
             <div>

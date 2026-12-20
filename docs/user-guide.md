@@ -2,7 +2,7 @@
 
 ## Drawers
 - Create: title + password (≥20 chars of any mix, or ≥12 chars with upper, lower, digit and symbol).
-- Unlock: same password.
+- Generate: the create form can generate a strong password (20 characters with upper, lower, digit and symbol) or a 20-digit numeric code, fills both password fields with it, and offers Copy (cleared from the clipboard after 30 seconds, like Copy content). If a password is already typed, the app asks before replacing it.
 - Lock: an open drawer locks after 5 minutes without activity and at once when the screen locks or the app
   is suspended. Minimizing or hiding the window restarts the idle clock (it does not close a clean drawer at
   once); left minimized, the drawer locks after 5 minutes. A clean drawer closes on lock; unsaved edits are

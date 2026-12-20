@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 
 vi.mock('../src/renderer/hooks/useFocusTrap', () => ({ useFocusTrap: () => {} }));
 vi.mock('../src/renderer/hooks/useModalKeyboard', () => ({ useModalKeyboard: () => {} }));
@@ -10,7 +10,8 @@ vi.mock('../src/renderer/hooks/useModalKeyboard', () => ({ useModalKeyboard: () 
 // as a pixel.
 vi.mock('react-hot-toast');
 import CreateDrawerModal from '../src/renderer/components/CreateDrawerModal';
-import { DrawerListItem, ElectronAPI, EncryptedDrawer, Result } from '../src/shared/types';
+import { DrawerListItem, ElectronAPI, EncryptedDrawer, ErrorCode, Result } from '../src/shared/types';
+import { isPasswordCompliant } from '../src/shared/password-policy';
 import { t } from '../src/i18n';
 import { toast } from 'react-hot-toast';
 
@@ -56,11 +57,14 @@ const THREE_CLASS = 'Passw0rdTest1';
 const FOUR_CLASS = 'Passw0rdTest!';
 
 let createDrawer: Mock<ElectronAPI['createDrawer']>;
+let copySecret: Mock<ElectronAPI['copySecret']>;
 
 beforeEach(() => {
   createDrawer = vi.fn(buildStub().createDrawer);
-  window.electronAPI = { ...buildStub(), createDrawer };
+  copySecret = vi.fn(buildStub().copySecret);
+  window.electronAPI = { ...buildStub(), createDrawer, copySecret };
   vi.mocked(toast.error).mockClear();
+  vi.mocked(toast.success).mockClear();
 });
 
 afterEach(() => {
@@ -248,5 +252,99 @@ describe('CreateDrawerModal — the password policy', () => {
 
     expect(createDrawer).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(t('msg.password_too_short'));
+  });
+});
+
+// P2.4 — The generator in the create form: two kinds, both fields filled,
+// confirmation before replacing typed input, and Copy through the clipboard channel.
+describe('CreateDrawerModal — password generator', () => {
+  const passwordInput = (): HTMLInputElement =>
+    screen.getByLabelText(/^password$|^palavra-passe$|^senha$/i) as HTMLInputElement;
+  const confirmInput = (): HTMLInputElement =>
+    screen.getByLabelText(/confirm/i) as HTMLInputElement;
+  const generatePasswordButton = (): HTMLElement =>
+    screen.getByRole('button', { name: /generate password|gerar palavra-passe/i });
+  const generateCodeButton = (): HTMLElement =>
+    screen.getByRole('button', { name: /generate numeric code|gerar código numérico/i });
+
+  it('generates a compliant 20-character password into both fields', async () => {
+    render(<CreateDrawerModal onClose={() => {}} onCreated={() => {}} />);
+
+    fireEvent.click(generatePasswordButton());
+
+    const generated = passwordInput().value;
+    expect(generated).toHaveLength(20);
+    expect(isPasswordCompliant(generated)).toBe(true);
+    expect(confirmInput().value).toBe(generated);
+
+    fireEvent.change(screen.getByLabelText(/^title$|^título$/i), { target: { value: 'Gerada' } });
+    submitForm();
+
+    await waitFor(() => expect(createDrawer).toHaveBeenCalledWith('Gerada', generated));
+  });
+
+  it('generates a compliant 20-digit numeric code into both fields', () => {
+    render(<CreateDrawerModal onClose={() => {}} onCreated={() => {}} />);
+
+    fireEvent.click(generateCodeButton());
+
+    const generated = passwordInput().value;
+    expect(generated).toMatch(/^\d{20}$/);
+    expect(isPasswordCompliant(generated)).toBe(true);
+    expect(confirmInput().value).toBe(generated);
+  });
+
+  it('asks before replacing a password the user already typed', () => {
+    render(<CreateDrawerModal onClose={() => {}} onCreated={() => {}} />);
+
+    fireEvent.change(passwordInput(), { target: { value: FOUR_CLASS } });
+    fireEvent.click(generatePasswordButton());
+
+    const alert = screen.getByRole('alert');
+    expect(passwordInput().value).toBe(FOUR_CLASS);
+
+    fireEvent.click(within(alert).getByRole('button', { name: /cancel|cancelar/i }));
+    expect(screen.queryByRole('alert')).toBeFalsy();
+    expect(passwordInput().value).toBe(FOUR_CLASS);
+
+    fireEvent.click(generatePasswordButton());
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: /replace|substituir/i }));
+
+    expect(screen.queryByRole('alert')).toBeFalsy();
+    const generated = passwordInput().value;
+    expect(generated).not.toBe(FOUR_CLASS);
+    expect(generated).toHaveLength(20);
+    expect(isPasswordCompliant(generated)).toBe(true);
+    expect(confirmInput().value).toBe(generated);
+  });
+
+  it('copies the password through copySecret and reports success', async () => {
+    render(<CreateDrawerModal onClose={() => {}} onCreated={() => {}} />);
+
+    const copyButton = (): HTMLElement =>
+      screen.getByRole('button', { name: /copy password|copiar palavra-passe/i });
+    expect((copyButton() as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(generatePasswordButton());
+    expect((copyButton() as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(copyButton());
+
+    await waitFor(() => expect(copySecret).toHaveBeenCalledWith(passwordInput().value));
+    expect(toast.success).toHaveBeenCalledWith(t('msg.secret_copied'));
+  });
+
+  it('reports a copy failure instead of claiming success', async () => {
+    copySecret.mockResolvedValueOnce({
+      ok: false,
+      error: { code: ErrorCode.WRITE_FAILED, message: 'clipboard failed' },
+    });
+    render(<CreateDrawerModal onClose={() => {}} onCreated={() => {}} />);
+
+    fireEvent.click(generatePasswordButton());
+    fireEvent.click(screen.getByRole('button', { name: /copy password|copiar palavra-passe/i }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t('msg.copy_failed')));
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });
