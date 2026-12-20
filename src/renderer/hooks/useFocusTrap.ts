@@ -44,7 +44,14 @@ export function useFocusTrap(
       if (!root) return;
 
       const focusable = root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-      if (focusable.length === 0) return;
+      if (focusable.length === 0) {
+        // Every control is disabled (e.g. a modal waiting on an in-flight action). Tab
+        // must not walk out to the UI behind the scrim: keep it on the dialog itself,
+        // which carries tabIndex={-1} for exactly this state.
+        e.preventDefault();
+        root.focus();
+        return;
+      }
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];

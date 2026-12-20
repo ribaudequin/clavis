@@ -37,6 +37,16 @@ export enum ErrorCode {
   // unparseable payload). Distinct from "no update available", which is a successful check
   // whose answer is null.
   UPDATE_CHECK_FAILED = 'UPDATE_CHECK_FAILED',
+  // P2.2 — Whole-vault backup (.clavis-vault). Vault refusals get their own codes:
+  // reusing INVALID_JSON, CONTENT_TOO_LARGE or FILE_NOT_FOUND tells the user a drawer
+  // is invalid or too large when the file is a vault.
+  VAULT_INVALID = 'VAULT_INVALID',
+  VAULT_TOO_LARGE = 'VAULT_TOO_LARGE',
+  VAULT_TOO_MANY_DRAWERS = 'VAULT_TOO_MANY_DRAWERS',
+  VAULT_UNREADABLE = 'VAULT_UNREADABLE',
+  // One drawer in the profile blocks the export; `details.title` names it.
+  VAULT_BAD_DRAWER = 'VAULT_BAD_DRAWER',
+  VAULT_TOKEN_EXPIRED = 'VAULT_TOKEN_EXPIRED',
 }
 
 export interface AppError {

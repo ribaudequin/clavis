@@ -63,4 +63,14 @@ describe('VaultModal (P2.2)', () => {
     fireEvent.click(screen.getByRole('button', { name: t('btn.close') }));
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('moves focus to the dialog itself while busy, so the focus trap still has a target', () => {
+    const { rerender } = render(<VaultModal busy={null} onExport={onExport} onImport={onImport} onClose={onClose} />);
+    const dialog = screen.getByRole('dialog');
+
+    rerender(<VaultModal busy="import" onExport={onExport} onImport={onImport} onClose={onClose} />);
+
+    expect(document.activeElement).toBe(dialog);
+    expect(dialog.getAttribute('tabindex')).toBe('-1');
+  });
 });

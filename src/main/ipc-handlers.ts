@@ -657,18 +657,22 @@ export function registerIpcHandlers(deps: IpcDeps): void {
         if (result.reason === 'too_large') {
           return {
             ok: false,
-            error: { code: ErrorCode.CONTENT_TOO_LARGE, message: 'Vault file exceeds the maximum size' },
+            error: { code: ErrorCode.VAULT_TOO_LARGE, message: 'Vault file exceeds the maximum size' },
           };
         }
-        if (result.reason === 'invalid') {
+        if (result.reason === 'bad_drawer') {
           return {
             ok: false,
-            error: { code: ErrorCode.INVALID_JSON, message: 'A drawer could not be included in the vault' },
+            error: {
+              code: ErrorCode.VAULT_BAD_DRAWER,
+              message: `Drawer "${result.title}" could not be included in the vault`,
+              details: { title: result.title },
+            },
           };
         }
         return {
           ok: false,
-          error: { code: ErrorCode.DRAWER_UNREADABLE, message: 'Drawers could not be read' },
+          error: { code: ErrorCode.VAULT_UNREADABLE, message: 'Drawers could not be read' },
         };
       }
       const token = randomUUID();
@@ -700,7 +704,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
       logger.error('open-vault-file-dialog failed', { error: e instanceof Error ? e.message : String(e) });
       return {
         ok: false,
-        error: { code: ErrorCode.FILE_NOT_FOUND, message: 'Failed to open file dialog' },
+        error: { code: ErrorCode.VAULT_UNREADABLE, message: 'Failed to open file dialog' },
       };
     }
   });
@@ -716,7 +720,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
           logger.warn('import-vault: invalid or expired token', {});
           return {
             ok: false,
-            error: { code: ErrorCode.VALIDATION_ERROR, message: 'Invalid or expired import token' },
+            error: { code: ErrorCode.VAULT_TOKEN_EXPIRED, message: 'Invalid or expired import token' },
           };
         }
         allowedImportPaths.delete(validated.token);
@@ -732,14 +736,14 @@ export function registerIpcHandlers(deps: IpcDeps): void {
               logger.warn('import-vault: refusing symlink', { fileName: path.basename(filePath) });
               return {
                 ok: false,
-                error: { code: ErrorCode.VALIDATION_ERROR, message: 'Refusing to import a symbolic link' },
+                error: { code: ErrorCode.VAULT_INVALID, message: 'Refusing to import a symbolic link' },
               };
             }
             if (stat.size > MAX_VAULT_FILE_SIZE) {
               logger.warn('import-vault: file too large', { fileName: path.basename(filePath), size: stat.size });
               return {
                 ok: false,
-                error: { code: ErrorCode.CONTENT_TOO_LARGE, message: 'Vault file too large' },
+                error: { code: ErrorCode.VAULT_TOO_LARGE, message: 'Vault file too large' },
               };
             }
             const fileContent = await handle.readFile('utf8');
@@ -749,7 +753,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
                 return {
                   ok: false,
                   error: {
-                    code: ErrorCode.CONTENT_TOO_LARGE,
+                    code: result.reason === 'limit_exceeded' ? ErrorCode.VAULT_TOO_MANY_DRAWERS : ErrorCode.VAULT_TOO_LARGE,
                     message: result.reason === 'limit_exceeded' ? 'Vault contains too many drawers' : 'Vault file too large',
                   },
                 };
@@ -766,7 +770,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
               }
               return {
                 ok: false,
-                error: { code: ErrorCode.INVALID_JSON, message: 'Vault file is not a valid Clavis vault' },
+                error: { code: ErrorCode.VAULT_INVALID, message: 'Vault file is not a valid Clavis vault' },
               };
             }
             return { ok: true, data: { imported: result.imported, skipped: result.skipped } };
@@ -777,7 +781,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
           logger.error('import-vault read failed', { error: e instanceof Error ? e.message : String(e) });
           return {
             ok: false,
-            error: { code: ErrorCode.FILE_NOT_FOUND, message: 'Failed to read vault file' },
+            error: { code: ErrorCode.VAULT_UNREADABLE, message: 'Failed to read vault file' },
           };
         }
       },

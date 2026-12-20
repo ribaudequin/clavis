@@ -27,15 +27,22 @@ function VaultModal({ busy, onExport, onImport, onClose }: VaultModalProps): Rea
   useFocusTrap(modalRef, { isActive: true });
   useModalKeyboard(modalRef, { onEscape: handleClose });
 
+  // On open, focus goes to the safe action (Close). While busy every button is
+  // disabled, so focus moves to the dialog container itself to keep it inside.
   useEffect(() => {
+    if (busy !== null) {
+      modalRef.current?.focus();
+      return;
+    }
     closeRef.current?.focus();
     window.focus();
-  }, []);
+  }, [busy]);
 
   return (
     <div
       ref={modalRef}
-      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50"
+      tabIndex={-1}
+      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 outline-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="vault-modal-title"

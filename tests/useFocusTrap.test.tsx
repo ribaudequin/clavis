@@ -8,6 +8,7 @@ afterEach(() => cleanup());
 
 import ViewDrawer from '../src/renderer/pages/ViewDrawer';
 import { Result } from '../src/shared/types';
+import { useFocusTrap } from '../src/renderer/hooks/useFocusTrap';
 
 const ok: Result<void> = { ok: true, data: undefined };
 
@@ -72,5 +73,30 @@ describe('useFocusTrap keeps focus stable across re-renders', () => {
 
     fireEvent.click(primary);
     expect(onSave).toHaveBeenCalledWith('1', 'password123', 'Edited', 'Body');
+  });
+});
+
+function AllDisabledDialog(): React.JSX.Element {
+  const ref = React.useRef<HTMLDivElement>(null);
+  useFocusTrap(ref, { isActive: true });
+  return (
+    <div ref={ref} tabIndex={-1} role="dialog">
+      <button type="button" disabled>
+        Exporting
+      </button>
+    </div>
+  );
+}
+
+describe('useFocusTrap with no enabled controls', () => {
+  it('keeps Tab on the dialog container instead of letting focus leave the modal', () => {
+    render(<AllDisabledDialog />);
+    const dialog = screen.getByRole('dialog');
+    (document.activeElement as HTMLElement | null)?.blur();
+
+    const notPrevented = fireEvent.keyDown(document, { key: 'Tab' });
+
+    expect(notPrevented).toBe(false);
+    expect(document.activeElement).toBe(dialog);
   });
 });

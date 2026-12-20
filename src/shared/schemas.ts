@@ -70,9 +70,13 @@ export type EncryptedDrawer = z.infer<typeof EncryptedDrawerSchema>;
 // instead of a partial parse.
 export const VAULT_FORMAT = 'clavis-vault';
 export const VAULT_VERSION = 1;
-export const VaultFileSchema = z.object({
-  format: z.literal(VAULT_FORMAT),
-  version: z.literal(VAULT_VERSION),
-  exportedAt: z.number().int().nonnegative(),
-  drawers: z.array(z.unknown()),
-});
+// Strict so a typo or unexpected field in a hand-edited or foreign file is refused
+// instead of silently ignored.
+export const VaultFileSchema = z
+  .object({
+    format: z.literal(VAULT_FORMAT),
+    version: z.literal(VAULT_VERSION),
+    exportedAt: z.number().int().nonnegative(),
+    drawers: z.array(z.unknown()),
+  })
+  .strict();
