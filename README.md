@@ -13,7 +13,7 @@
 
 ---
 
-**Clavis v1.3.10** — released 2026-12-17 (tag `v1.3.10`, 7 assets including `SHA256SUMS`, [`/releases/latest`](https://github.com/ribaudequin/clavis/releases/latest)). Shipped: **Tailwind CSS v4**, bundled **JetBrains Mono** for drawer content, unlock/backup/update-check fixes, and release hardening (`verify:release`, actionlint, tag concurrency). Previous: `v1.3.9` (2026-12-07, vitest 5 upgrade).
+**Clavis v1.4.0** — released 2026-12-20 (tag `v1.4.0`, 7 assets including `SHA256SUMS`, [`/releases/latest`](https://github.com/ribaudequin/clavis/releases/latest)). Shipped: **clipboard auto-clear**, **idle/screen lock**, **search and sort drawer list**, **change drawer password**, **password and numeric-code generator**, **whole-vault backup export/import**, and an offline **common-password blocklist**. Previous: `v1.3.10` (2026-12-17, Tailwind CSS v4, JetBrains Mono, release hardening).
 
 ---
 

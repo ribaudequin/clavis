@@ -1,5 +1,26 @@
 # Changelog — Clavis
 
+## v1.4.0 (2026-12-20)
+
+### Added
+
+- **Clipboard auto-clear (PR #28).** Copying a drawer's content clears the clipboard after 30 seconds, but only if the clipboard still holds that secret. A new copy replaces the timer, and the timer is cleared on quit.
+- **Idle and screen lock (PR #29, PR #31).** An open drawer locks after 5 minutes of inactivity, when the screen locks or suspends, and when the window is minimized or hidden. A clean drawer closes; a drawer with unsaved changes shows a lock screen and resumes after the password is entered.
+- **Search, filter and sort drawers (PR #32).** The home screen has a title search box and four sort modes (last modified newest or oldest, title A–Z or Z–A). A no-match state offers Clear search, and the controls stay hidden when the list is empty.
+- **Change a drawer's password (PR #33).** A drawer can be re-encrypted under a new password from the drawer screen. The new password follows the password policy and must differ from the current one; the change verifies the current password, uses fresh KDF parameters and rotates the backup files.
+- **Password and numeric-code generator (PR #34).** The New Drawer dialog can generate a 20-character password with all four character classes or a 20-digit numeric code, and copy it. A typed password is replaced only after confirmation.
+- **Whole-vault backup export and import (PR #35).** Export every drawer to one `.clavis-vault` file and import it into another profile. Each drawer stays encrypted with its own password. Import validates the whole file before writing anything, uses UUID-only paths, skips drawers that already exist, and reports imported and skipped counts. Limits: 1000 drawers and 256 MB. The envelope schema is strict, and errors name the drawer that blocks an export or report a partial import count.
+
+### Changed
+
+- **Common passwords are rejected (PR #27).** New passwords are checked against a bundled offline list of the 100,000 most common passwords (SecLists, MIT). A common password or a repeated common word is refused with its own message, and the strength meter stays low for it.
+
+### Quality
+
+- Local gates: 769/769 vitest (71 files), coverage 84.64/75.92/84.14/85.74 (thresholds 80/70/75/80), lint 0, `typecheck` 0, `typecheck:all` 0, `npm audit --omit=dev` 0 vulnerabilities, `npm run build` OK, tag/version guard OK.
+- The vault backup messages (invalid vault, partial import, blocking drawer, modal focus while busy) were checked in the packaged app.
+- PR CI runs the Linux e2e suite in both locales; the Windows/macOS legs and artifact checks run on the tag.
+
 ## v1.3.10 (2026-12-17)
 
 ### Added
