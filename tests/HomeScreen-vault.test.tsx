@@ -90,11 +90,11 @@ describe('HomeScreen — vault backup (P2.2)', () => {
     render(<HomeScreen />);
     await screen.findByText('No drawers created.');
 
-    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    fireEvent.click(screen.getByRole('button', { name: t('label.settings') }));
 
     expect(await screen.findByRole('dialog')).toBeTruthy();
-    expect(screen.getByRole('button', { name: t('btn.export_vault') })).toBeTruthy();
-    expect(screen.getByRole('button', { name: t('btn.import_vault') })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: t('btn.export_vault') })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: t('btn.import_vault') })).toBeTruthy();
   });
 
   it('exports the vault as token.clavis-vault and reports the download outcome', async () => {
@@ -106,7 +106,7 @@ describe('HomeScreen — vault backup (P2.2)', () => {
     render(<HomeScreen />);
     await screen.findByText('No drawers created.');
 
-    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    fireEvent.click(screen.getByRole('button', { name: t('label.settings') }));
     fireEvent.click(await screen.findByRole('button', { name: t('btn.export_vault') }));
 
     await waitFor(() => expect(clickedDownloads).toEqual(['vault-token.clavis-vault']));
@@ -132,7 +132,7 @@ describe('HomeScreen — vault backup (P2.2)', () => {
     await screen.findByText('No drawers created.');
     expect(listDrawers).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    fireEvent.click(screen.getByRole('button', { name: t('label.settings') }));
     fireEvent.click(await screen.findByRole('button', { name: t('btn.import_vault') }));
 
     await waitFor(() => expect(importVault).toHaveBeenCalledWith('import-token'));
@@ -150,7 +150,7 @@ describe('HomeScreen — vault backup (P2.2)', () => {
     render(<HomeScreen />);
     await screen.findByText('No drawers created.');
 
-    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    fireEvent.click(screen.getByRole('button', { name: t('label.settings') }));
     fireEvent.click(await screen.findByRole('button', { name: t('btn.import_vault') }));
 
     await waitFor(() => expect(importVault).not.toHaveBeenCalled());
@@ -172,7 +172,7 @@ describe('HomeScreen — vault backup (P2.2)', () => {
     render(<HomeScreen />);
     await screen.findByText('No drawers created.');
 
-    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    fireEvent.click(screen.getByRole('button', { name: t('label.settings') }));
     fireEvent.click(await screen.findByRole('button', { name: t('btn.import_vault') }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t('error.vault_invalid')));
@@ -193,7 +193,7 @@ describe('HomeScreen — vault backup (P2.2)', () => {
     render(<HomeScreen />);
     await screen.findByText('No drawers created.');
 
-    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    fireEvent.click(screen.getByRole('button', { name: t('label.settings') }));
     fireEvent.click(await screen.findByRole('button', { name: t('btn.import_vault') }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t('msg.vault_import_partial', { imported: '3' })));
@@ -211,7 +211,7 @@ describe('HomeScreen — vault backup (P2.2)', () => {
     render(<HomeScreen />);
     await screen.findByText('No drawers created.');
 
-    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    fireEvent.click(screen.getByRole('button', { name: t('label.settings') }));
     fireEvent.click(await screen.findByRole('button', { name: t('btn.export_vault') }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t('error.vault_bad_drawer', { title: 'Banco' })));
@@ -230,7 +230,7 @@ describe('HomeScreen — vault backup (P2.2)', () => {
     render(<HomeScreen />);
     await screen.findByText('No drawers created.');
 
-    fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+    fireEvent.click(screen.getByRole('button', { name: t('label.settings') }));
     const exportButton = await screen.findByRole('button', { name: t('btn.export_vault') });
     fireEvent.click(exportButton);
     fireEvent.click(exportButton);
@@ -246,7 +246,7 @@ describe('HomeScreen — vault backup (P2.2)', () => {
       render(<HomeScreen />);
       await screen.findByText('No drawers created.');
 
-      fireEvent.click(screen.getByRole('button', { name: t('btn.vault') }));
+      fireEvent.click(screen.getByRole('button', { name: t('label.settings') }));
       fireEvent.click(await screen.findByRole('button', { name: t('btn.export_vault') }));
       await waitFor(() => expect(clickedDownloads).toEqual(['vault-token.clavis-vault']));
 

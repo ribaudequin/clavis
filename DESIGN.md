@@ -36,8 +36,11 @@ The short version. These are the constraints that the existing code satisfies; f
 9. **Modal focus goes where a stray Enter lands safely** — the cancel button, or the action the
    dialog is recommending. Never the one that destroys something.
 10. **The page language is the locale the app actually renders, never a constant.**
-    `document.documentElement.lang` is set by `applyDocumentLanguage()`, from the same
-    `detectLocale()` that `t()` uses. Never hardcode `lang`, in the markup or in code.
+    `document.documentElement.lang` is set by `applyDocumentLanguage()`, from the active locale
+    (`getActiveLocale()` in `src/i18n/index.ts`) that `t()` also uses. Since the Settings modal
+    (2026-12-22) the active locale comes from the saved settings via the renderer bootstrap
+    (`setActiveLocale`), resolved by the main process (`resolvedLocale`); the system fallback is
+    the shared `resolveLocale()`. Never hardcode `lang`, in the markup or in code.
 11. **A crash screen takes focus too, and never on Restart.** `ErrorBoundary` moves focus to the
     Error-details `<summary>`. A crash is exactly when someone reflexively hits Enter, and Enter on
     Restart relaunches the app — rule 9, applied to a page that is not a modal. Restart is one Tab
@@ -542,7 +545,7 @@ for ESC to fire at all. Each modal therefore focuses something when it opens:
 | `CreateDrawerModal` | The title input | yes |
 | `VaultModal` | **Close** — the safe action | yes |
 | `PasswordModal` | The password input | no |
-| `CreditsModal` | The close button | yes |
+| `SettingsModal` (replaces `CreditsModal` + `VaultModal`, 2026-12-22) | The header close button (safe action); while a vault export/import is busy, the dialog container | yes |
 
 The reasoning behind the two that are not simply "the first field": focus goes where a stray Enter
 should land **safely**, or where the dialog is **recommending**. `DeleteConfirmModal` focuses
@@ -841,13 +844,12 @@ Icons come from three sources, and they do not behave the same way:
    > `ls` rather than a fact buried in a design document. `git checkout HEAD -- icons/svg/<name>`
    > brings any of them back from history if a dark mode ever needs them.
 
-   > **Adding a line above the wallet addresses breaks the brand checker.** `brand/ABOUT.md` §6 pins
-   > the line numbers of the ETH and SOL addresses further down `CreditsModal.tsx`, and
-   > `scripts/check-about-references.py` reads `content[line_no - 1]` literally. Adding the second
-   > GitHub import moved all six, so §6 and the checker's `INVENTORY` were re-synced together to
-   > **233, 234, 238, 239, 247, 251**. Neither `lint` nor CI catches this, and neither does
-   > `prettier`. The checker's "no address on this line" is the alarm, and it is the *only* one —
-   > so re-sync §6 in the same pass as any edit above line 233 of the component.
+   > **The brand checker is not in this repository.** `brand/ABOUT.md` §6 used to pin six line
+   > numbers in `CreditsModal.tsx` for `scripts/check-about-references.py`, but that script is not
+   > tracked here (`git log --all -- scripts/check-about-references.py` is empty), so the pins were
+   > never enforced by this repo. When the Settings modal replaced `CreditsModal.tsx` (2026-12-22)
+   > the About content moved to `src/renderer/components/AboutCredits.tsx` and the line pins were
+   > dropped; the addresses live in that file next to their copy buttons.
 
 ### The heart accent
 

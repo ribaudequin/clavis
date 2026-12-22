@@ -51,6 +51,7 @@ export async function loadInitialSettings(): Promise<SettingsState> {
       if (result.ok) {
         state = result.data;
         setActiveLocale(result.data.resolvedLocale);
+        notify();
         return result.data;
       }
     } catch {
@@ -60,6 +61,7 @@ export async function loadInitialSettings(): Promise<SettingsState> {
   const fallback = fallbackState();
   state = fallback;
   setActiveLocale(fallback.resolvedLocale);
+  notify();
   return fallback;
 }
 

@@ -36,6 +36,15 @@ a corrupt or invalid file imports nothing. Drawers whose id already exists — i
 same file — are skipped and counted in the report: `Vault imported: N imported, M skipped.` Nothing is ever
 overwritten. Limits: up to 1 000 drawers and 256 MB per vault file.
 
+## Settings
+
+Click the **gear icon** in the header to open Settings.
+
+- **Language:** System (default), English or Português. The choice applies at once and is saved.
+- **Lock after inactivity:** 1, 5 (default) or 15 minutes, or Never. Screen lock and suspend still lock an open drawer.
+- **Backup:** export all drawers to one `.clavis-vault` file, or import a vault. Drawers that already exist are skipped.
+- **About & credits:** credits, support links, ETH/SOL addresses, version, and **Check for updates**. The GitHub request runs only when you press that button.
+
 ## Backups
 Clavis keeps **three generations of backup** for every drawer, written alongside the live `.clavis` file in the
 drawers directory. On every save, the previous state is rotated through `.clavis.bak`, `.clavis.bak.1`, and

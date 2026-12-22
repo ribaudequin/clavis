@@ -64,6 +64,12 @@ export const UI = {
   discardAndLeave: /^(discard and leave|descartar e sair)$/i,
   unlock: /^(unlock|desbloquear)$/i,
   lockedTitle: /^(drawer locked|gaveta bloqueada)$/i,
+  settings: /^(settings|definições)$/i,
+  language: /^(language|idioma)$/i,
+  idleLock: /^(lock after inactivity|bloquear após inatividade)$/i,
+  exportVault: /^(export vault|exportar cofre)$/i,
+  importVault: /^(import vault|importar cofre)$/i,
+  checkUpdates: /^(check for updates|verificar atualizações)$/i,
 } as const;
 
 // Where the main process records what happened to each download, so a failed export
@@ -109,11 +115,14 @@ export function removeDir(dir: string): void {
 export interface LaunchOptions {
   /** Extra environment variables for the launched app (e.g. a test timeout override). */
   env?: Record<string, string>;
+  /** Reuse an existing profile (persistence tests). The caller owns the directory. */
+  profileDir?: string;
 }
 
 export async function launchIsolated(options: LaunchOptions = {}): Promise<IsolatedApp> {
   const target = resolveTarget();
-  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clavis-e2e-profile-'));
+  const ownsProfile = options.profileDir === undefined;
+  const profileDir = options.profileDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'clavis-e2e-profile-'));
   const downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clavis-e2e-download-'));
 
   const app = await electron.launch({
@@ -151,7 +160,7 @@ export async function launchIsolated(options: LaunchOptions = {}): Promise<Isola
     // Teardown hygiene: wait for the process to exit before removing the profile,
     // so the directory removal does not race with a still-exiting child.
     await new Promise((resolve) => setTimeout(resolve, 500));
-    removeDir(profileDir);
+    if (ownsProfile) removeDir(profileDir);
     removeDir(downloadDir);
   };
 

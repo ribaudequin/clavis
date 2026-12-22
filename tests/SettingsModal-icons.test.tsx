@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Credits panel is the only screen in the app that is mostly signage: eleven brand
+// The Settings panel is the only screen in the app that is mostly signage: eleven brand
 // marks, a heart, a close cross and a copy glyph, every one of them decorative because the
 // text next to it already says what it says. A graphic that is not marked decorative reaches
 // a screen reader as an unlabelled image, and the panel announces a list of nothing between
@@ -13,7 +13,7 @@ import { render, cleanup } from '@testing-library/react';
 vi.mock('../src/renderer/hooks/useFocusTrap', () => ({ useFocusTrap: () => {} }));
 vi.mock('../src/renderer/hooks/useModalKeyboard', () => ({ useModalKeyboard: () => {} }));
 
-import CreditsModal from '../src/renderer/components/CreditsModal';
+import SettingsModal from '../src/renderer/components/SettingsModal';
 
 function installStub(): void {
   window.electronAPI = {
@@ -41,15 +41,15 @@ afterEach(() => {
   cleanup();
 });
 
-describe('CreditsModal — decorative graphics are hidden from the accessibility tree', () => {
+describe('SettingsModal — decorative graphics are hidden from the accessibility tree', () => {
   it('renders at least one graphic, so the assertion below is not vacuous', () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    render(<SettingsModal busy={null} onExport={() => {}} onImport={() => {}} onClose={() => {}} />);
 
     expect(graphics().length).toBeGreaterThan(0);
   });
 
   it('marks every graphic either aria-hidden or as an image with alternative text', () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    render(<SettingsModal busy={null} onExport={() => {}} onImport={() => {}} onClose={() => {}} />);
 
     const unnamed = graphics()
       .filter((graphic) => {
@@ -65,7 +65,7 @@ describe('CreditsModal — decorative graphics are hidden from the accessibility
   });
 
   it('gives every control in the panel an accessible name of its own', () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    render(<SettingsModal busy={null} onExport={() => {}} onImport={() => {}} onClose={() => {}} />);
 
     const unnamed = Array.from(document.querySelectorAll('button, a[href]'))
       .filter((control) => {
