@@ -34,14 +34,14 @@ const FALLBACK_SETTINGS: Settings = { locale: 'system', idleLockMinutes: 5 };
 const IDLE_CHOICES: readonly Settings['idleLockMinutes'][] = [1, 5, 15, 'never'];
 
 // Settings — the one modal behind the header gear. Sections: General (language, idle
-// lock), Backup (whole-vault export/import, moved from VaultModal) and About & credits
-// (moved from CreditsModal, with an explicit Check for updates button).
+// lock), Backup (whole-vault export/import, formerly a modal of its own) and About &
+// credits (formerly a modal of its own, with an explicit Check for updates button).
 //
 // DESIGN.md modal contract: role=dialog, aria-modal, labelled + described, focus trap,
 // ESC, initial focus on Close (the safe action), focus returns to the gear on close.
-// While a vault export/import is in flight (`busy`) every control is disabled, ESC and
-// backdrop/Close are ignored, and focus moves to the dialog container — the same guard
-// VaultModal had.
+// While a vault export/import is in flight (`busy`) the vault actions, selects and Close
+// are disabled, ESC and backdrop/Close are ignored, and focus moves to the dialog
+// container — the same guard the old backup modal had.
 function SettingsModal({ busy, onExport, onImport, onClose }: SettingsModalProps): React.JSX.Element {
   const modalRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);

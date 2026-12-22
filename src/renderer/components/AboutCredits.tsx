@@ -56,10 +56,10 @@ function CopyButton({ text }: { text: string }): React.JSX.Element {
   );
 }
 
-// About & credits content, moved out of CreditsModal. It is a section inside the
-// Settings modal, not a dialog of its own. The GitHub request behind "Check for
-// updates" runs only when the user presses that button — opening Settings must not
-// contact the network (SECURITY.md, Network posture).
+// About & credits content, formerly a dialog of its own. It is a section inside the
+// Settings modal, not a dialog. The GitHub request behind "Check for updates" runs
+// only when the user presses that button — opening Settings must not contact the
+// network (SECURITY.md, Network posture).
 function AboutCredits({ appVersion, updateState, newVersion, onCheckUpdate }: AboutCreditsProps): React.JSX.Element {
   return (
     <div className="space-y-3">

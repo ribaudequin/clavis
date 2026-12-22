@@ -140,7 +140,7 @@ All ratios are foreground-on-white unless stated otherwise.
 
 **The About card's tinted surface**
 
-The credits modal's About card is a `blue-50` → `indigo-50` gradient, so its text sits on `#eff6ff`
+The About card (in `AboutCredits`, inside the Settings modal) is a `blue-50` → `indigo-50` gradient, so its text sits on `#eff6ff`
 at one end and `#eef2ff` at the other. Both ends are listed; the lower of the two is the one that
 has to pass.
 
@@ -265,7 +265,7 @@ preference. Sweeping the full hue circle at full saturation, **zero** colours cl
 both white and `blue-600` — white and blue are too close in luminance for anything to separate
 from both. So the indicator needs two parts:
 
-- **A local ring on the button face.** `CreditsModal`'s close button uses an *inset* white ring:
+- **A local ring on the button face.** The Settings modal's footer **Close** button (`SettingsModal.tsx`) uses an *inset* white ring:
 
   ```
   focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white
@@ -319,7 +319,7 @@ JetBrains Mono is the system monospace stack.
 | `text-xs` (12px) | Captions, the strength meter's label, the credit links |
 | `text-sm` (14px) | All button labels, form labels, body copy inside cards |
 | `text-lg` (18px) | Modal titles |
-| `text-xl` (20px) | The credits modal title, the error screen title |
+| `text-xl` (20px) | The Settings modal title, the error screen title |
 
 Weights in use: `font-normal`, `font-medium`, `font-semibold`, `font-bold`. Section headings
 inside cards add `uppercase tracking-wide`.
@@ -334,16 +334,17 @@ or `text-gray-500`; both pass at 14px and at 12px.
 The app uses Tailwind's 4px base scale directly. There is no project spacing scale to follow.
 
 - **Radii:** `rounded` (inputs), `rounded-lg` (buttons, panels), `rounded-xl` (cards, the update
-  button), `rounded-2xl` (the credits panel). Match the neighbouring element rather than
+  button), `rounded-2xl` (the Settings modal panel). Match the neighbouring element rather than
   introducing a new radius.
 - **Elevation:** `shadow-xs` (skeleton cards; was `shadow-sm` in v3, renamed by the v4 scale), `shadow-lg`, `shadow-xl` (dialog panels),
-  `shadow-2xl` (the credits panel), plus the toast's own
+  `shadow-2xl` (the Settings modal panel), plus the toast's own
   `0 10px 25px rgba(0,0,0,0.15)` box-shadow, which is a `style` value and so cannot be a utility.
 - **Motion:** `transition-colors` on interactive elements; `transition-all` on the update button.
-  `tailwindcss-animate` supplies `animate-in fade-in duration-200` and `zoom-in-95` on the credits
-  panel, and `animate-pulse` on skeletons. `@media (prefers-reduced-motion: reduce)` in
-  `src/renderer/index.css` neutralises those animations and the transition utilities for
-  users who ask for reduced motion.
+  `animate-pulse` on skeletons and `animate-spin` on spinners are the animations in use. No modal
+  uses an entrance animation: the old Credits modal's `animate-in fade-in duration-200 zoom-in-95`
+  went away with it in v1.5.0, and `SettingsModal` has none. `@media (prefers-reduced-motion:
+  reduce)` in `src/renderer/index.css` still neutralises the `animate-in` utilities and the
+  transition utilities for users who ask for reduced motion.
 
 ---
 
@@ -448,7 +449,7 @@ one below is at or below the threshold:
 | Left alone | Measured | Why it is exempt |
 |---|---|---|
 | `HomeScreen.tsx:224` and `ViewDrawer.tsx:95`/`:124` header and footer rules (bare `border`) | 1.24 | Rules between regions. Nothing depends on the line to be found or understood |
-| `CreditsModal` section and footer rules (`border-amber-100` 1.09, `border-amber-200` 1.22, `border-gray-100` 1.10) | 1.09–1.22 | Same. The surrounding text carries all the content |
+| `AboutCredits` (inside `SettingsModal`) section and footer rules (`border-amber-100` 1.09, `border-amber-200` 1.22, `border-gray-100` 1.10) | 1.09–1.22 | Same. The surrounding text carries all the content |
 | `DiscardChangesModal` panel and cancel button, `DeleteConfirmModal` cancel button (`border-gray-300`) | 1.47 | A dialog heading and a visible button label already identify these; the edge is not the only thing doing so, which is WCAG 1.4.11's own exemption |
 | The outlined destructive buttons (`border-red-300`) | 1.90 | Same, and the label is `red-700` at 6.47:1 |
 | `DeleteConfirmModal`'s panel border (`border-red-600`, 2px) | 4.41 on `red-50` | Clears 3:1 on its own |
@@ -494,17 +495,18 @@ useFocusTrap(modalRef, { isActive: isOpen })
 useModalKeyboard(modalRef, { onEscape })
 ```
 
-**`isActive` is the condition that has the modal on screen, not a literal `true`.** The four modals
-that are unmounted while closed pass `{ isActive: true }` because for them mount and open are one
-event. A sixth that is mounted once and opened by a prop must pass the prop, as `CreditsModal.tsx:89`
-does — `{ isActive: isOpen }`. The literal is a value that never changes, and `isActive` is in the
-effect's dependencies: the effect runs once, at mount, before the panel is in the document, and
-never again, so the trap silently does nothing. If the panel is rendered but hidden instead, the
+**`isActive` is the condition that has the modal on screen, not a literal `true`.** All five current
+modals — `DeleteConfirmModal`, `DiscardChangesModal`, `PasswordModal`, `CreateDrawerModal` and
+`SettingsModal` — are unmounted while closed, so mount and open are one event and they pass
+`{ isActive: true }`. A modal that stays mounted and is opened by a prop must pass that prop instead
+— `{ isActive: isOpen }`. The literal would never change, and `isActive` is in the effect's
+dependencies: the effect would run once, at mount, before the panel is in the document, and never
+again, so the trap would silently do nothing. If the panel is rendered but hidden instead, the
 failure inverts — Tab stays inside a dialog nobody can see, and focus goes back to the opener on
-unmount rather than on close. `HomeScreen.tsx` renders `CreditsModal` as `{showCreditsModal && …}`,
-so there the two coincide by the shape of the call site; the prop flip is the wider contract to
-copy. This is the same distinction the `CreditsModal` paragraph below draws — "on open" is not always
-"on mount" — applied to the trap rather than to the focus call.
+unmount rather than on close. `HomeScreen.tsx` renders `SettingsModal` as `{showSettingsModal && …}`,
+so there the two coincide by the shape of the call site. `VaultModal` and `CreditsModal` were the
+prop-driven modals; v1.5.0 removed them and `SettingsModal` is mounted conditionally like the rest.
+Keep the prop form for any modal that lives mounted with an `isOpen` prop.
 
 Both hooks attach `keydown` listeners to the **container ref**, so they must share it — and because
 they share it, **each key must have exactly one owner.** Escape belongs to `useModalKeyboard`
@@ -521,15 +523,15 @@ is not uniform, and this is drift rather than intent:
 | `DiscardChangesModal` | `bg-black/60` |
 | `PasswordModal` | `bg-black/60` |
 | `CreateDrawerModal` | `bg-black/60` |
-| `VaultModal` | `bg-black/60` |
-| `CreditsModal` | `bg-black/60 flex items-center justify-center z-50 animate-in fade-in duration-200` |
+| `SettingsModal` | `bg-black/60` (the container also has `outline-none` and `tabIndex={-1}` so it can take focus while a vault action is busy) |
 
 For a new modal use `bg-black/60`; it is the value the two confirmation dialogs use,
 and `60` is what the destructive overlay needs to separate the panel from the app behind it.
 
 **Semantics.** Every modal carries `role="dialog"`, `aria-modal="true"` and `aria-labelledby`.
 `aria-describedby` is present where there is body copy (`DeleteConfirmModal`,
-`DiscardChangesModal`) and absent where there is not. `PasswordModal` has no dialog-level
+`DiscardChangesModal`, and `SettingsModal`, which points at `settings-desc`) and absent where there
+is not. `PasswordModal` has no dialog-level
 `aria-describedby`; its password input references `password-error` only while the error element
 is rendered, so the reference is never dangling.
 
@@ -543,7 +545,6 @@ for ESC to fire at all. Each modal therefore focuses something when it opens:
 | `DeleteConfirmModal` | **Cancel** — the safe action | yes |
 | `DiscardChangesModal` | **"Save and leave"** — the recommended action | yes |
 | `CreateDrawerModal` | The title input | yes |
-| `VaultModal` | **Close** — the safe action | yes |
 | `PasswordModal` | The password input | no |
 | `SettingsModal` (replaces `CreditsModal` + `VaultModal`, 2026-12-22) | The header close button (safe action); while a vault export/import is busy, the dialog container | yes |
 
@@ -582,30 +583,27 @@ carries a **static** sentence (`msg.unlock_wait_hint`) and the ticking number si
 `aria-hidden` span (`msg.unlock_wait`). A region that announced the remaining seconds every second
 would be hostile to a screen reader.
 
-**`CreditsModal` is where "on open" stops meaning the same thing as "on mount".** It is the one
-modal that takes `isOpen` as a prop, so its focus effect is keyed on that prop —
-`useEffect(() => { if (!isOpen) return; … }, [isOpen])` (`CreditsModal.tsx:92-96`) — and fires when
-`isOpen` goes from `false` to `true`. The other four are unmounted while closed, so their
-`useEffect(…, [])` runs at exactly the moment they open and the two ideas coincide. For
-`CreditsModal` they coincide only because `HomeScreen.tsx:346` renders it inside a conditional; the
-prop flip is the wider contract, and it is the one to copy for any modal that is mounted once and
-opened and closed by a prop. A mount effect would focus it on first render and never again.
-
-The `if (!isOpen) return` guard is load-bearing rather than defensive. Without it the effect runs on
-every render of a closed modal: a `window.focus()` that pulls the OS keyboard focus back to the app
-for nothing, which is the one case where focusing on open would be worse than not focusing at all.
+**All current modals are unmounted while closed, so "on open" and "on mount" coincide.**
+`SettingsModal` takes no `isOpen` prop: `HomeScreen.tsx` renders it inside `{showSettingsModal && …}`,
+so its `useEffect(…, [])` focus effect (`SettingsModal.tsx`) runs at the moment it opens and focuses
+its header close button. `CreditsModal` — removed in v1.5.0 — was the one prop-driven modal, with
+`useEffect(() => { if (!isOpen) return; … }, [isOpen])`. The rule it carried still holds for any
+modal that stays mounted: key the focus effect on `isOpen` and keep the `if (!isOpen) return` guard.
+Without the guard the effect runs on every render of a closed modal: a `window.focus()` that pulls
+the OS keyboard focus back to the app for nothing, which is the one case where focusing on open
+would be worse than not focusing at all.
 
 **The close button is the right target.** It is the same action ESC already performs, it destroys
 nothing, and the panel has no primary submit — so a reflexive Enter closes the dialog instead of
 committing anything. Rule 9 with nothing to recommend.
 
-**What guards it.** `tests/CreditsModal.test.tsx`, `describe('CreditsModal — focus on open')` — 4
-tests, with `useFocusTrap` and `useModalKeyboard` mocked, because the guarantee is the explicit
-`focus()` call and a focus call that only happens to be a hook side effect is not the rule stated
-here. The open case is driven through a real `rerender` from `isOpen={false}` to `isOpen` rather
-than a fresh mount, because that is the production path and the case a mount effect would miss; the
-third test asserts the negative, that a modal mounted closed calls neither focus and leaves focus
-exactly where the user left it.
+**What guards it.** `tests/SettingsModal.test.tsx`, `describe('SettingsModal — focus')` — 2 tests,
+with `useFocusTrap` and `useModalKeyboard` mocked, because the guarantee is the explicit `focus()`
+call and a focus call that only happens to be a hook side effect is not the rule stated here. One
+test asserts that a mounted `SettingsModal` holds focus on its header close button; the other
+asserts that focus returns to the opener on unmount. The `vault busy guard` describe adds the
+mid-flight case: while a vault action is busy the focus moves to the dialog container, so ESC and
+the trap still have a target inside the dialog.
 
 **The support CTA row holds two buttons, and the chip row below it holds three links.** Ko-fi is the
 left button, Patreon the right one, both `flex-1` at **172 px** with identical styling — the two
@@ -662,8 +660,9 @@ inside the panel and restores focus when the modal unmounts. It should never hav
 `onEscape` to. `onEscape` is not in `useFocusTrap`'s options interface at all — the option, the
 latest-value ref that held it, and the effect that synced that ref are all gone.
 
-All five modals pass `{ isActive: true }` to `useFocusTrap`, except `CreditsModal`, the one modal
-that mounts conditionally, which passes `{ isActive: isOpen }`. The old escape handler also called
+All five modals pass `{ isActive: true }` to `useFocusTrap`. Each is unmounted while closed —
+`SettingsModal` included, rendered as `{showSettingsModal && …}` in `HomeScreen.tsx` — so the
+literal is safe; a modal kept mounted by an `isOpen` prop must pass that prop. The old escape handler also called
 `e.preventDefault()`; `useModalKeyboard` does the same, so that behaviour is preserved exactly.
 
 **What the double fire measured.** Both hooks used to attach a `keydown` listener for Escape to the
@@ -853,7 +852,7 @@ Icons come from three sources, and they do not behave the same way:
 
 ### The heart accent
 
-The heart is the app's only warm accent, and it is **one colour in all four places it appears**.
+The heart is the app's only warm accent, and it is **one colour in both places it appears**.
 An earlier iteration made it follow its surroundings instead; the owner rejected that, correctly —
 it fixed the contrast but destroyed the accent, because a repeated colour is a signature and a
 colour-that-matches-whatever-is-behind-it is not.
@@ -863,10 +862,13 @@ It is therefore a **badge, not a coloured glyph**: a rounded square filled with 
 
 | Placement | Heart | Surface behind it | Measured |
 |---|---|---|---|
-| Credits header tile | white on `--heart-surface` | — | **4.70:1** |
-| Credits support section | white on `--heart-surface` | — | **4.70:1** |
-| Credits footer | `--heart-surface` | white | **4.70:1** |
-| `HomeScreen` header | `--heart-surface` | white | **4.70:1** |
+| About & credits support badge | white on `--heart-surface` | — | **4.70:1** |
+| About & credits footer | `--heart-surface` | white | **4.70:1** |
+
+The heart used to sit in four places: the Credits modal header tile, its support section and
+footer, and the `HomeScreen` header button. Since v1.5.0 the header button is gone (the gear
+replaced it) and the About card title uses `ClavisIcon`, so only the two placements above remain.
+Both are in `AboutCredits.tsx`, inside the Settings modal.
 
 The badge is load-bearing. Painting the heart directly at `#e11d48` cannot reach 4.5:1 on any of
 the surfaces it actually sits on — it measures 3.85:1 on the header tile's red, 4.27:1 on
@@ -903,11 +905,12 @@ before assuming the class is wrong.
 
 **The page language is the locale the app actually renders, not a constant.**
 
-The app has **two** locales and no in-app selector (P3.28 was cancelled; `ADR-009`): the system
-language decides. `src/i18n/index.ts` resolves it once, in `detectLocale()`, from the BCP-47
-primary subtag — any lusophone tag renders `pt-PT`, everything else `en`. `t()` calls that
-resolver; `applyDocumentLanguage()` calls the same resolver and writes the result to
-`document.documentElement.lang`. One decision, two consumers.
+The app has **two** locales. Since v1.5.0 the language is a saved setting (`settings.json`):
+**System**, English or Português, chosen in the Settings modal. **System** follows the operating
+system: the main process resolves it (`app.getLocale()` → `resolveLocale()` in
+`src/shared/locale.ts`) and returns it as `resolvedLocale`; any lusophone BCP-47 tag renders
+`pt-PT`, everything else `en`. `src/i18n/index.ts` holds it as the active locale (`setActiveLocale`
+/ `getActiveLocale`), and `t()` and `applyDocumentLanguage()` both read that one value.
 
 This is WCAG **3.1.1 Language of Page (AA)**, and it was a live failure: `index.html` shipped
 `<html lang="en">` as a literal while every string rendered in Portuguese, so a screen reader
@@ -924,19 +927,23 @@ and do not delete it — a document with no `lang` fails 3.1.1 for a different r
 is where that rule lives, because the source carries no comments by convention: `index.html` is
 exactly the file a reader is most likely to touch, and it says nothing to warn them.
 
-**Where the attribute is set, and why there.** `applyDocumentLanguage()` is called from
-`src/renderer/index.tsx`, the entry that calls `createRoot`, immediately before the render — not in
-a component (it is not a component's business, and it would not survive the first route change to
-somewhere that forgot) and not in `index.html` (which cannot know the locale). That script is
-`type="module"`, so it runs after the document is parsed and before React mounts; by then the body
-holds only an empty `<div id="root">`, so no text is ever painted under the wrong language. A test
-pins the order: `['applyDocumentLanguage', 'render']`.
+**Where the attribute is set, and why there.** `src/renderer/index.tsx` runs a bootstrap in a fixed
+order: `await loadInitialSettings()`, then `applyDocumentLanguage()`, then
+`createRoot(...).render(<AppRoot />)` — not in a component (it is not a component's business, and it
+would not survive a route change to somewhere that forgot) and not in `index.html` (which cannot
+know the saved language before main answers). The script is `type="module"`, so it runs after the
+document is parsed; nothing renders until the settings have arrived, so no text is ever painted
+under the wrong language. `AppRoot` subscribes to the settings store with `useSyncExternalStore`,
+so changing the language re-renders every `t()` consumer without a remount — an open drawer keeps
+its unsaved text. A test pins the order: `['applyDocumentLanguage', 'render']`.
 
-**Two things that look like exceptions and are not.** The CI short-circuit
-(`if (process.env.CI) return 'en'`) lives in `detectLocale()` and not in the pure
-`resolveLocale(tag)`, so the mapping can be tested without an environment stub changing its answer.
-And `src/main/ipc-handlers.ts` keeps its own `getLocale()` reading `LANG`/`LC_ALL` for main-process
-**log text** — it is a second locale decision that can drift, and it is not what `lang` describes.
+**One thing that looks like an exception and is not.** `src/i18n/index.ts` falls back to
+`resolveLocale(navigator.language || 'en')` only while no settings have arrived (before the
+bootstrap, and in tests that pin `navigator.language`). In production the value comes from main:
+main is the single owner of **System**, so the UI, the document language and the right-click context
+menu cannot disagree. The old `if (process.env.CI) return 'en'` short-circuit is gone;
+`tests/i18n.test.ts` asserts both that `CI` does not change the rendered language and that the file
+holds no `process.env.CI`.
 
 ---
 
@@ -951,7 +958,7 @@ is the evidence the rows that remain are trustworthy.
 | Gap | Measured | Status |
 |---|---|---|
 | `danger.svg` (now `#f32929` only) | `red-50` (`#fff1f2`) — **4.62:1** | **Fixed 2026-10-13.** The second `fill:#131112` — an invisible near-black path painted over the red shape — has been removed from the asset. It was an export artefact, not a designed stroke: `#131112` measures 17.19:1 on `red-50`, which is why the icon was invisible. The file now carries a single path with `fill:#f32929`, the same colour as the discard-and-leave button it accompanies (`red-700` / `red-300`). |
-| `CreditsModal` focused nothing | ESC did not close it until the user clicked or tabbed into the panel | **Fixed 2026-10-16.** The modal now focuses its close button and calls `window.focus()` when `isOpen` goes true (`CreditsModal.tsx:92-96`) — the same rule the other four get. See [Modals](#modals). |
+| Credits modal (`CreditsModal`, replaced by `SettingsModal` in v1.5.0) focused nothing | ESC did not close it until the user clicked or tabbed into the panel | **Fixed 2026-10-16; carried into `SettingsModal`.** The modal focuses its close button and calls `window.focus()` on mount (`SettingsModal.tsx`, `SettingsModal — focus` tests) — the same rule the other four get. See [Modals](#modals). |
 | No `prefers-reduced-motion` support | 0 occurrences in `src/` | **Fixed 2026-12-17.** The row was stale: `src/renderer/index.css` already has a `@media (prefers-reduced-motion: reduce)` block that turns off `animate-in`, `animate-pulse`, `animate-spin` and the transition utilities. The Motion note above now reports it instead of claiming it does not exist. |
 | Residual i18n leaks in the strength meter | The meter's labels were hardcoded Portuguese — `'Muito curta (mín. 12, misto obrigatório)'`, `'Fraca'`, `'Razoável'`, `'Boa'`, `'Forte'`, `'Excelente'` — in a component where every other string goes through `t()`. The colours on those same lines were tokenised; the labels were not. | **Fixed 2026-10-20.** The labels go through `t()` in both catalogues (`src/i18n/index.ts`), and the meter's scoring moved into `src/shared/password-policy.ts` (`scorePasswordStrength()`), so the label can no longer disagree with the gate. This row was also wrong about the code it described: the labels were the Portuguese set above, not the English set it used to quote. |
 | **No dark mode** | — | `tailwind.config.cjs` sets `darkMode: 'class'` and the CSS is structured to allow it, but no `dark:` variant exists anywhere and no theme is defined. Deliberately deferred. Do not infer that adding `dark:` classes will work. |

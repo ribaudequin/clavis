@@ -90,8 +90,8 @@ function rememberImportPath(filePath: string): string {
 }
 
 // Without a deadline a stalled GitHub request leaves the check-update promise
-// unsettled forever: CreditsModal awaits it inside Promise.allSettled, so the
-// About card silently loses its version line for the rest of the session.
+// unsettled forever: the Settings modal awaits it inside Promise.all when the user
+// presses Check for updates, so the button stays on "checking" for the rest of the session.
 const CHECK_UPDATE_TIMEOUT_MS = 5_000;
 
 // The release payload is third-party input, so tag_name is either a string or
