@@ -1,5 +1,26 @@
 # Changelog — Clavis
 
+## v1.5.0 (2026-12-22)
+
+### Added
+
+- **Settings modal replaces the Credits and Backup buttons (PR #43, PR #44).** A gear button in the header opens one Settings dialog with three sections (General, Backup, About & credits) and removes the separate Credits and Backup modals. The overlay keeps the existing modal rules: focus trap, ESC, initial focus on Close, focus back to the opener, and a busy guard that blocks closing while a vault export or import runs.
+  - **General:** interface language (System, English, Português) and lock after inactivity (1, 5 or 15 minutes, or Never). The language applies at once and persists; System follows the operating system, resolved by the main process.
+  - **Backup:** export every drawer to one `.clavis-vault` file, or import a vault. Same format and rules as before.
+  - **About & credits:** credits, support links (Ko-fi, Patreon, GitHub), ETH and SOL addresses with copy buttons, the app version, and a **Check for updates** button.
+- **Settings file (`settings.json`).** Stored in the app data directory, written atomically with mode `0600` (no Windows equivalent), no `.bak` rotation, and it holds no secrets. Unknown or invalid fields fall back to their defaults per field, and a corrupt file is logged and left untouched. The vault export does not include settings.
+
+### Changed
+
+- **Update check runs only on request.** Opening Settings makes no network request. The GitHub request runs only when the user presses **Check for updates**, and the result shows up to date, a link to the newer release, or a failure message.
+- **Idle lock timeout is configurable.** The default stays 5 minutes. "Never" disables the idle timer only; screen lock and suspend still lock an open drawer. The `CLAVIS_IDLE_LOCK_MS` test override still wins.
+
+### Quality
+
+- Local gates: 800/800 vitest (71 files), coverage 84.96/75.51/84.64/86.23 (thresholds 80/70/75/80), lint 0, `typecheck` 0, `typecheck:all` 0, `npm audit --omit=dev` 0 vulnerabilities, `npm run build` OK, `npm run make` OK, tag/version guard OK.
+- New e2e spec `tests/e2e/settings.spec.ts`: the gear opens Settings and Close closes it; switching to Português applies at once and persists after a relaunch on the same profile. 2/2 passed against the built AppImage.
+- PR CI runs the Linux e2e suite in both locales; the Windows/macOS legs and artifact checks run on the tag.
+
 ## v1.4.0 (2026-12-20)
 
 ### Added

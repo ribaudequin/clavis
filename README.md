@@ -13,7 +13,7 @@
 
 ---
 
-**Clavis v1.4.0** — released 2026-12-20 (tag `v1.4.0`, 7 assets including `SHA256SUMS`, [`/releases/latest`](https://github.com/ribaudequin/clavis/releases/latest)). Shipped: **clipboard auto-clear**, **idle/screen lock**, **search and sort drawer list**, **change drawer password**, **password and numeric-code generator**, **whole-vault backup export/import**, and an offline **common-password blocklist**. Previous: `v1.3.10` (2026-12-17, Tailwind CSS v4, JetBrains Mono, release hardening).
+**Clavis v1.5.0** — released 2026-12-22 (tag `v1.5.0`, 7 assets including `SHA256SUMS`, [`/releases/latest`](https://github.com/ribaudequin/clavis/releases/latest)). Shipped: **Settings modal** behind a header gear — interface language, idle-lock timeout, vault backup, and About & credits with an on-demand update check. Previous: `v1.4.0` (2026-12-20, clipboard auto-clear, idle/screen lock, search and sort, change drawer password, generator, vault backup, common-password blocklist).
 
 ---
 
