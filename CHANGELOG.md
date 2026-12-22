@@ -15,6 +15,10 @@
 - **Update check runs only on request.** Opening Settings makes no network request. The GitHub request runs only when the user presses **Check for updates**, and the result shows up to date, a link to the newer release, or a failure message.
 - **Idle lock timeout is configurable.** The default stays 5 minutes. "Never" disables the idle timer only; screen lock and suspend still lock an open drawer. The `CLAVIS_IDLE_LOCK_MS` test override still wins.
 
+### Notes
+
+- **Known limitations in v1.5.0.** There is no theme setting yet; the interface keeps its single light theme. **Check for updates** only compares the latest GitHub release with the running version and, when a newer one exists, links to its release page — it does not download or install an update. Settings are stored per profile (`settings.json`) and are not carried in a `.clavis-vault` export.
+
 ### Quality
 
 - Local gates: 800/800 vitest (71 files), coverage 84.96/75.51/84.64/86.23 (thresholds 80/70/75/80), lint 0, `typecheck` 0, `typecheck:all` 0, `npm audit --omit=dev` 0 vulnerabilities, `npm run build` OK, `npm run make` OK, tag/version guard OK.

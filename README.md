@@ -45,7 +45,7 @@ Everything stays on your machine. Drawers are encrypted with AES-256-GCM, each o
 - **Unsaved-Changes Guard**: Leaving an edited drawer asks whether to save, discard, or cancel
 - **Crash Resilience**: Main-process crash hooks log unexpected errors and show a user-facing dialog before exit
 - **In-App Update Check**: the Settings screen checks for a newer release when you ask it to
-- **Localised Interface**: European Portuguese or English, chosen from your system language
+- **Localised Interface**: European Portuguese or English — follow the system language or choose a language in Settings
 
 ## Architecture
 
@@ -113,7 +113,7 @@ Each release publishes 7 files:
 
 ### Automatic Lock
 
-An open drawer locks after 5 minutes without activity and at once when the screen locks or the app is suspended. Minimizing or hiding the window only restarts the idle clock, so a window left minimized/hidden locks after 5 minutes. A clean drawer closes on lock; unsaved edits are hidden behind a lock screen and need the drawer password to show again.
+An open drawer locks after the idle timeout: 5 minutes by default, or 1, 5 or 15 minutes from Settings (**Never** turns off the idle timer). It also locks at once when the screen locks or the app is suspended. Minimizing or hiding the window only restarts the idle clock, so a window left minimized/hidden locks after the timeout; with **Never** it does not lock. A clean drawer closes on lock; unsaved edits are hidden behind a lock screen and need the drawer password to show again.
 
 ### Copying a Drawer's Content
 
@@ -207,7 +207,7 @@ Clavis is free and open source. If it's useful to you, you can support the work:
 | ETH | `0x466f0c3ee495a3dc851fafa5c4720ab2fdcd4af4` | [Etherscan](https://etherscan.io/address/0x466f0c3ee495a3dc851fafa5c4720ab2fdcd4af4) |
 | SOL | `Hnw5z47sk1hS6FsnCLfgX8pZhDryQVnZpzWJjSSRV5Nf` | [Solscan](https://solscan.io/account/Hnw5z47sk1hS6FsnCLfgX8pZhDryQVnZpzWJjSSRV5Nf) |
 
-These addresses are also available in the app's **Credits** modal (click the ❤️ icon in the header).
+These addresses are also available in the app's **Settings** screen, under **About & credits** (click the gear icon in the header).
 
 ## Elsewhere
 
@@ -241,6 +241,6 @@ Full details, including known limitations, are in [SECURITY.md](SECURITY.md).
 ## UI Notes
 
 - No menu bar at all: the application menu is disabled. The only menu is the right-click cut/copy/paste context menu
-- Header contains the application title, an **Import** button, and a Credits button (❤️)
-- The interface is localised (European Portuguese and English) from your system language; there is no in-app language selector
+- Header contains the application title, **New Drawer**, **Import**, and a gear button that opens Settings
+- The interface is localised (European Portuguese and English); it follows the system language by default, and the language is chosen in Settings and saved in the profile
 - All icons use inline SVG for reliability across packaging formats
