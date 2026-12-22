@@ -389,16 +389,16 @@ describe('the New Drawer shortcut', () => {
   it('does not open the create modal while another modal is open', async () => {
     render(<HomeScreen />);
 
-    // Open the credits modal first; the shortcut must not stack a second modal on it.
-    fireEvent.click(await screen.findByRole('button', { name: 'Credits & support' }));
-    expect(await screen.findByRole('dialog', { name: 'Credits & support' })).toBeTruthy();
+    // Open the Settings modal first; the shortcut must not stack a second modal on it.
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeTruthy();
 
     fireEvent.keyDown(document, { key: 'n', ctrlKey: true });
 
     // Flush any pending lazy mount, then assert the create dialog never appeared.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole('dialog', { name: 'New Drawer' })).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Credits & support' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
   });
 });
 

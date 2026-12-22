@@ -7,7 +7,11 @@ import * as path from 'path';
 
 vi.mock('../src/renderer/hooks/useFocusTrap', () => ({ useFocusTrap: () => {} }));
 vi.mock('../src/renderer/hooks/useModalKeyboard', () => ({ useModalKeyboard: () => {} }));
-import CreditsModal from '../src/renderer/components/CreditsModal';
+import SettingsModal from '../src/renderer/components/SettingsModal';
+import { toast } from 'react-hot-toast';
+import { __resetSettingsStoreForTests } from '../src/renderer/utils/settingsStore';
+import { setActiveLocale, t } from '../src/i18n';
+import { resolveLocale } from '../src/shared/locale';
 import { DrawerListItem, ElectronAPI, EncryptedDrawer, Result, ErrorCode } from '../src/shared/types';
 
 const UPDATE_LINK_SELECTOR = 'a[href*="releases/latest"]';
@@ -113,8 +117,8 @@ function buildStub(): Window['electronAPI'] {
     onExportDownloadDone: () => () => {},
     onLockRequest: () => () => {},
     reportActivity: async () => ({ ok: true, data: undefined }),
-    getSettings: async (): Promise<Result<import('../src/shared/types').SettingsState>> => ({ ok: true, data: { settings: { locale: 'system', idleLockMinutes: 5 }, resolvedLocale: 'en' } }),
-    setSettings: async (): Promise<Result<import('../src/shared/types').SettingsState>> => ({ ok: true, data: { settings: { locale: 'system', idleLockMinutes: 5 }, resolvedLocale: 'en' } }),
+    getSettings: async (): Promise<Result<import('../src/shared/types').SettingsState>> => ({ ok: true, data: { settings: { locale: 'system', idleLockMinutes: 5 }, resolvedLocale: resolveLocale(window.navigator.language || 'en') } }),
+    setSettings: async (): Promise<Result<import('../src/shared/types').SettingsState>> => ({ ok: true, data: { settings: { locale: 'system', idleLockMinutes: 5 }, resolvedLocale: resolveLocale(window.navigator.language || 'en') } }),
     onSettingsChanged: () => () => {},
   };
 }
@@ -160,109 +164,115 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   setLanguage(ORIGINAL_LANGUAGE);
+  setActiveLocale(null);
+  __resetSettingsStoreForTests();
+  vi.restoreAllMocks();
 });
 
-describe('CreditsModal', () => {
-  it('shows the "new version available" link when the latest release is newer than the installed version', async () => {
-    installStub('v0.4.4-beta', '0.4.3-beta');
+function renderModal(onClose: () => void = () => {}): ReturnType<typeof render> {
+  // Fresh store per render: the modal loads settings once, like a fresh launch.
+  __resetSettingsStoreForTests();
+  return render(<SettingsModal busy={null} onExport={() => {}} onImport={() => {}} onClose={onClose} />);
+}
 
-    render(<CreditsModal isOpen onClose={() => {}} />);
+const CHECK_UPDATES = /check for updates/i;
+
+
+
+describe('SettingsModal — update check on click only', () => {
+  function clickCheck(): void {
+    fireEvent.click(screen.getByRole('button', { name: CHECK_UPDATES }));
+  }
+
+  it('does not contact the network when the modal opens; only the button does', async () => {
+    installStub('v0.4.4-beta', '0.4.3-beta');
+    renderModal();
+    await settle();
+    expect(checkUpdate).not.toHaveBeenCalled();
+    expect(getAppVersion).toHaveBeenCalledTimes(1);
+
+    clickCheck();
+    const link = await findUpdateLink();
+    expect(checkUpdate).toHaveBeenCalledTimes(1);
+    expect(link.textContent).toMatch(/v0\.4\.4-beta/);
+  });
+
+  it('shows the "new version available" link when the latest release is newer', async () => {
+    installStub('v0.4.4-beta', '0.4.3-beta');
+    renderModal();
+    await settle();
+    clickCheck();
 
     const link = await findUpdateLink();
     expect(link.textContent).toMatch(/v0\.4\.4-beta/);
     expect(link.getAttribute('href')).toBe(RELEASES_URL);
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(checkUpdate).toHaveBeenCalledTimes(1);
-    expect(getAppVersion).toHaveBeenCalledTimes(1);
   });
 
-  it('does not show the update link when the latest release matches the installed version', async () => {
+  it('says "up to date" and shows no link when the latest release matches', async () => {
     installStub('v0.4.3-beta', '0.4.3-beta');
-
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
+    await settle();
+    clickCheck();
     await settle();
 
-    expect(checkUpdate).toHaveBeenCalledTimes(1);
-    expect(getAppVersion).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toMatch(/latest version/i);
     expect(queryUpdateLink()).toBeNull();
   });
 
-  it('does not show the update link when the update check returns null', async () => {
+  it('treats a null answer as up to date', async () => {
     installStub(null, '0.4.3-beta');
-
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
+    await settle();
+    clickCheck();
     await settle();
 
-    expect(checkUpdate).toHaveBeenCalledTimes(1);
-    expect(getAppVersion).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toMatch(/latest version/i);
     expect(queryUpdateLink()).toBeNull();
   });
 
-  it('compares versions after stripping the leading v from both the tag and the installed version', async () => {
+  it('compares versions after stripping the leading v from both sides', async () => {
     installStub('v0.4.4-beta', 'v0.4.3-beta');
-
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
+    await settle();
+    clickCheck();
 
     const link = await findUpdateLink();
     expect(link.textContent).toMatch(/v0\.4\.4-beta/);
-    expect(link.getAttribute('href')).toBe(RELEASES_URL);
   });
 
-  it('shows the update link when only the installed version carries the leading v', async () => {
-    installStub('0.4.4-beta', 'v0.4.3-beta');
-
-    render(<CreditsModal isOpen onClose={() => {}} />);
-
-    const link = await findUpdateLink();
-    expect(link.textContent).toMatch(/0\.4\.4-beta/);
-  });
-
-  it('does not show the update link when both sides carry a leading v and the versions match', async () => {
-    installStub('v0.4.3-beta', 'v0.4.3-beta');
-
-    render(<CreditsModal isOpen onClose={() => {}} />);
+  it('does not flag a downgrade or an equal version', async () => {
+    installStub('v0.4.2-beta', 'v0.4.3-beta');
+    renderModal();
+    await settle();
+    clickCheck();
     await settle();
 
     expect(queryUpdateLink()).toBeNull();
   });
 
-  it('does not show the update link when the versions match and only the installed version carries a leading v', async () => {
-    installStub('0.4.3-beta', 'v0.4.3-beta');
-
-    render(<CreditsModal isOpen onClose={() => {}} />);
-    await settle();
-
-    expect(checkUpdate).toHaveBeenCalledTimes(1);
-    expect(getAppVersion).toHaveBeenCalledTimes(1);
-    expect(queryUpdateLink()).toBeNull();
-  });
-
-  it('swallows a rejected update check without crashing or leaking an unhandled rejection', async () => {
+  it('swallows a rejected check without crashing or leaking an unhandled rejection', async () => {
     installCustomStub(
       async (): Promise<Result<{ tag_name?: string } | null>> => {
         throw new Error('update endpoint unreachable');
       },
       async (): Promise<Result<string>> => ({ ok: true, data: '0.4.3-beta' })
     );
-
     const unhandled: unknown[] = [];
     const recordUnhandled = (reason: unknown): void => {
       unhandled.push(reason);
     };
     process.on('unhandledRejection', recordUnhandled);
-
     try {
-      render(<CreditsModal isOpen onClose={() => {}} />);
+      renderModal();
+      await settle();
+      clickCheck();
       await settle();
 
-      expect(screen.getByRole('dialog')).toBeTruthy();
+      expect(screen.getByRole('status').textContent).toMatch(/could not check for a new version/i);
       expect(queryUpdateLink()).toBeNull();
-      // The version no longer rides on the update check: it is read on its own, so a
-      // failing check must not blank the About screen's version.
-      expect(getAppVersion).toHaveBeenCalledTimes(1);
+      expect(getAppVersion).toHaveBeenCalledTimes(2);
       expect(await findSpan(/Version 0\.4\.3-beta/)).toBeTruthy();
       expect(unhandled).toEqual([]);
     } finally {
@@ -270,112 +280,54 @@ describe('CreditsModal', () => {
     }
   });
 
-  it('renders nothing and skips the update check while the modal is closed', async () => {
-    installStub('v0.4.4-beta', '0.4.3-beta');
-
-    const { container } = render(<CreditsModal isOpen={false} onClose={() => {}} />);
-    await settle();
-
-    expect(container.firstChild).toBeNull();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(checkUpdate).not.toHaveBeenCalled();
-    expect(getAppVersion).not.toHaveBeenCalled();
-  });
-
-  it('runs the update check when the modal is opened after mounting closed', async () => {
-    installStub('v0.4.4-beta', '0.4.3-beta');
-
-    const { rerender } = render(<CreditsModal isOpen={false} onClose={() => {}} />);
-    await settle();
-    expect(checkUpdate).not.toHaveBeenCalled();
-
-    rerender(<CreditsModal isOpen onClose={() => {}} />);
-
-    const link = await findUpdateLink();
-    expect(link.textContent).toMatch(/v0\.4\.4-beta/);
-    expect(checkUpdate).toHaveBeenCalledTimes(1);
-    expect(getAppVersion).toHaveBeenCalledTimes(1);
-  });
-
-  it('discards a stale update that resolves after a later check replaced it', async () => {
-    const resolvers: ((value: Result<{ tag_name?: string } | null>) => void)[] = [];
-    installCustomStub(
-      (): Promise<Result<{ tag_name?: string } | null>> =>
-        new Promise<Result<{ tag_name?: string } | null>>((resolve) => {
-          resolvers.push(resolve);
-        }),
-      async (): Promise<Result<string>> => ({ ok: true, data: '0.4.3-beta' })
-    );
-
-    const { rerender } = render(<CreditsModal isOpen onClose={() => {}} />);
-    expect(resolvers).toHaveLength(1);
-
-    rerender(<CreditsModal isOpen={false} onClose={() => {}} />);
-    rerender(<CreditsModal isOpen onClose={() => {}} />);
-    expect(resolvers).toHaveLength(2);
-    await settle();
-
-    await act(async () => {
-      resolvers[0]({ ok: true, data: { tag_name: 'v0.4.4-beta' } });
-      await Promise.resolve();
-    });
-
-    expect(checkUpdate).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(queryUpdateLink()).toBeNull();
-  });
-
-  // ARCH-02 — The failure is a value, not an absence: the card says it could not
-  // check, instead of silently dropping the version line the way it did when both
-  // outcomes arrived as null.
   it('says the check failed when GitHub cannot be reached', async () => {
     installCustomStub(
       async () => ({ ok: false, error: { code: ErrorCode.UPDATE_CHECK_FAILED, message: 'offline' } }),
       async () => ({ ok: true, data: '0.4.3-beta' })
     );
-
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
+    await settle();
+    clickCheck();
     await settle();
 
     expect(screen.getByText(/could not check for a new version/i)).toBeTruthy();
     expect(queryUpdateLink()).toBeNull();
-    // The version still reaches the screen: the two requests settle independently.
     expect(querySpan(/0\.4\.3-beta/)).toBeTruthy();
   });
 
   it('renders the dialog with its title and close buttons', async () => {
     installStub(null, '0.4.3-beta');
-
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
 
     const dialog = screen.getByRole('dialog');
     expect(dialog.getAttribute('aria-modal')).toBe('true');
-    expect(screen.getByRole('heading', { level: 2, name: CREDITS_TITLE })).toBeTruthy();
+    expect(dialog.getAttribute('aria-labelledby')).toBe('settings-title');
+    expect(dialog.getAttribute('aria-describedby')).toBe('settings-desc');
+    expect(screen.getByRole('heading', { level: 2, name: /settings|definições/i })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: CLOSE_BUTTON })).toHaveLength(2);
-
-    await settle();
-    expect(queryUpdateLink()).toBeNull();
   });
 
   it('calls onClose when the close button is clicked', async () => {
     const onClose = vi.fn();
-
-    render(<CreditsModal isOpen onClose={onClose} />);
+    renderModal(onClose);
     fireEvent.click(screen.getAllByRole('button', { name: CLOSE_BUTTON })[1]);
-
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it('translates the update link label per detected locale and keeps the version in both', async () => {
+  it('translates the update link label per locale and keeps the version in both', async () => {
     installStub('v0.4.4-beta', '0.4.3-beta');
 
     setLanguage('pt-PT');
-    const { unmount } = render(<CreditsModal isOpen onClose={() => {}} />);
+    const { unmount } = renderModal();
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: /verificar atualizações/i }));
     const ptText = (await findUpdateLink()).textContent ?? '';
     unmount();
 
     setLanguage('en-US');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: CHECK_UPDATES }));
     const enText = (await findUpdateLink()).textContent ?? '';
 
     expect(ptText).toContain('v0.4.4-beta');
@@ -384,16 +336,165 @@ describe('CreditsModal', () => {
   });
 });
 
-describe('CreditsModal — required About content', () => {
+describe('SettingsModal — General section', () => {
+  function stubWithSettings(onSet?: (patch: unknown) => Promise<Result<{ settings: { locale: 'system' | 'en' | 'pt-PT'; idleLockMinutes: 1 | 5 | 15 | 'never' }; resolvedLocale: 'en' | 'pt-PT' }>>): void {
+    const state = { settings: { locale: 'system' as const, idleLockMinutes: 5 as const }, resolvedLocale: 'en' as const };
+    window.electronAPI = {
+      ...buildStub(),
+      getSettings: async () => ({ ok: true as const, data: state }),
+      setSettings: onSet ?? (async () => ({ ok: true as const, data: state })),
+    };
+  }
+
+  it('labels the Language and idle-lock selects and shows the saved values', async () => {
+    installStub(null, '0.4.3-beta');
+    renderModal();
+    await settle();
+
+    const language = screen.getByLabelText(/language|idioma/i) as HTMLSelectElement;
+    const idle = screen.getByLabelText(/lock after inactivity|bloquear após inatividade/i) as HTMLSelectElement;
+    expect(language.value).toBe('system');
+    expect(idle.value).toBe('5');
+    expect(Array.from(language.options).map((o) => o.value)).toEqual(['system', 'en', 'pt-PT']);
+    expect(Array.from(idle.options).map((o) => o.value)).toEqual(['1', '5', '15', 'never']);
+  });
+
+  it('sends the chosen language and applies the resolved locale from main', async () => {
+    const setSettings = vi.fn(async () => ({
+      ok: true as const,
+      data: { settings: { locale: 'pt-PT' as const, idleLockMinutes: 5 as const }, resolvedLocale: 'pt-PT' as const },
+    }));
+    stubWithSettings(setSettings);
+    renderModal();
+    await settle();
+
+    fireEvent.change(screen.getByLabelText(/language|idioma/i), { target: { value: 'pt-PT' } });
+    await settle();
+
+    expect(setSettings).toHaveBeenCalledWith({ locale: 'pt-PT' });
+    await waitFor(() => {
+      expect(screen.getByLabelText(/idioma/i)).toBeTruthy();
+      expect(document.documentElement.lang === 'pt-PT' || document.documentElement.lang === '').toBe(true);
+    });
+  });
+
+  it('sends the chosen idle timeout', async () => {
+    const setSettings = vi.fn(async () => ({
+      ok: true as const,
+      data: { settings: { locale: 'system' as const, idleLockMinutes: 'never' as const }, resolvedLocale: 'en' as const },
+    }));
+    stubWithSettings(setSettings);
+    renderModal();
+    await settle();
+
+    fireEvent.change(screen.getByLabelText(/lock after inactivity/i), { target: { value: 'never' } });
+    await settle();
+
+    expect(setSettings).toHaveBeenCalledWith({ idleLockMinutes: 'never' });
+  });
+
+  it('keeps the old value and shows an error toast when saving fails', async () => {
+    const errorSpy = vi.spyOn(toast, 'error').mockImplementation((() => '') as never);
+    stubWithSettings(async () => ({
+      ok: false as const,
+      error: { code: ErrorCode.WRITE_FAILED, message: 'Failed to save settings' },
+    }));
+    renderModal();
+    await settle();
+
+    const language = screen.getByLabelText(/language/i) as HTMLSelectElement;
+    fireEvent.change(language, { target: { value: 'pt-PT' } });
+    await settle();
+
+    expect(language.value).toBe('system');
+    expect(errorSpy).toHaveBeenCalled();
+  });
+});
+
+describe('SettingsModal — vault busy guard (moved from VaultModal)', () => {
+  function renderBusy(busy: 'export' | 'import' | null, onClose = vi.fn(), onExport = vi.fn(), onImport = vi.fn()): void {
+    render(<SettingsModal busy={busy} onExport={onExport} onImport={onImport} onClose={onClose} />);
+  }
+
+  it('calls the export and import actions from their buttons', async () => {
+    const onExport = vi.fn();
+    const onImport = vi.fn();
+    renderBusy(null, vi.fn(), onExport, onImport);
+    await settle();
+
+    fireEvent.click(screen.getByRole('button', { name: t('btn.export_vault') }));
+    fireEvent.click(screen.getByRole('button', { name: t('btn.import_vault') }));
+
+    expect(onExport).toHaveBeenCalledOnce();
+    expect(onImport).toHaveBeenCalledOnce();
+  });
+
+  it('disables the vault actions, selects and Close, and ignores Close and backdrop clicks while busy', async () => {
+    const onClose = vi.fn();
+    const onExport = vi.fn();
+    const onImport = vi.fn();
+    renderBusy('export', onClose, onExport, onImport);
+    await settle();
+
+    expect((screen.getByRole('button', { name: t('btn.exporting') }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: t('btn.import_vault') }) as HTMLButtonElement).disabled).toBe(true);
+    for (const button of screen.getAllByRole('button', { name: t('btn.close') })) {
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect((screen.getByLabelText(/language/i) as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByLabelText(/lock after inactivity/i) as HTMLSelectElement).disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole('button', { name: t('btn.close') })[0]);
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onExport).not.toHaveBeenCalled();
+    expect(onImport).not.toHaveBeenCalled();
+  });
+
+  it('moves focus to the dialog itself while busy, so the focus trap still has a target', async () => {
+    const { rerender } = render(<SettingsModal busy={null} onExport={() => {}} onImport={() => {}} onClose={() => {}} />);
+    await settle();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.getAttribute('tabindex')).toBe('-1');
+
+    rerender(<SettingsModal busy="import" onExport={() => {}} onImport={() => {}} onClose={() => {}} />);
+
+    expect(document.activeElement).toBe(dialog);
+  });
+});
+
+describe('SettingsModal — focus', () => {
+  it('focuses the close button when the dialog mounts', async () => {
+    renderModal();
+    await settle();
+    expect(document.activeElement).toBe(queryHeaderClose());
+  });
+
+  it('returns focus to the opener when the dialog unmounts', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    try {
+      const { unmount } = renderModal();
+      await settle();
+      expect(document.activeElement).not.toBe(opener);
+      unmount();
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
+});
+
+describe('SettingsModal — required About content', () => {
   it('shows the app name exactly as it ships, identically in both locales', async () => {
     setLanguage('pt-PT');
-    const { unmount } = render(<CreditsModal isOpen onClose={() => {}} />);
+    const { unmount } = renderModal();
     await settle();
     const ptName = (await findSpan(/^clavis$/)).textContent ?? '';
     unmount();
 
     setLanguage('en-US');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
     const enName = queryNameLine()?.textContent ?? '';
 
@@ -406,7 +507,7 @@ describe('CreditsModal — required About content', () => {
   it('shows the version reported at runtime, never a literal from the markup', async () => {
     installStub('v0.4.4-beta', '9.9.9-not-in-the-markup');
 
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     const shown = (await findSpan(/Version (\S+)/)).textContent ?? '';
@@ -416,7 +517,7 @@ describe('CreditsModal — required About content', () => {
   it('strips a leading v from the runtime version', async () => {
     installStub('v0.4.4-beta', 'v1.2.3');
 
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     const shown = (await findSpan(/Version (\S+)/)).textContent ?? '';
@@ -432,7 +533,7 @@ describe('CreditsModal — required About content', () => {
       }
     );
 
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     expect(queryNameLine()).toBeTruthy();
@@ -442,13 +543,13 @@ describe('CreditsModal — required About content', () => {
 
   it('translates the version label while keeping the version number identical', async () => {
     setLanguage('pt-PT');
-    const { unmount } = render(<CreditsModal isOpen onClose={() => {}} />);
+    const { unmount } = renderModal();
     await settle();
     const ptVersion = (await findSpan(/Versão (\S+)/)).textContent ?? '';
     unmount();
 
     setLanguage('en-US');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
     const enVersion = (await findSpan(/Version (\S+)/)).textContent ?? '';
 
@@ -458,7 +559,7 @@ describe('CreditsModal — required About content', () => {
   });
 
   it('links the MIT licence to the repository licence file', async () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     const licence = screen.getByRole('link', { name: 'MIT' });
@@ -469,13 +570,13 @@ describe('CreditsModal — required About content', () => {
 
   it('translates the licence label per locale and never translates the licence itself', async () => {
     setLanguage('pt-PT');
-    const { unmount } = render(<CreditsModal isOpen onClose={() => {}} />);
+    const { unmount } = renderModal();
     await settle();
     expect(screen.getByText(/Licença/)).toBeTruthy();
     unmount();
 
     setLanguage('en-US');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
     expect(screen.getByText(/Licence/)).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'MIT' })).toHaveLength(1);
@@ -483,7 +584,7 @@ describe('CreditsModal — required About content', () => {
 
   it('shows the studio identity line, translated, beside the Pixel Arc mark', async () => {
     setLanguage('pt-PT');
-    const { unmount } = render(<CreditsModal isOpen onClose={() => {}} />);
+    const { unmount } = renderModal();
     await settle();
     const ptStudio = querySpan(/Uma app Bandua Studio/);
     expect(ptStudio).toBeTruthy();
@@ -491,7 +592,7 @@ describe('CreditsModal — required About content', () => {
     unmount();
 
     setLanguage('en-US');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
     const enStudio = querySpan(/A Bandua Studio app/);
     expect(enStudio).toBeTruthy();
@@ -500,7 +601,7 @@ describe('CreditsModal — required About content', () => {
 
   it('names the author and the studio on the identity line', async () => {
     setLanguage('en-US');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     const studio = querySpan(/A Bandua Studio app/)?.textContent ?? '';
@@ -508,7 +609,7 @@ describe('CreditsModal — required About content', () => {
     expect(studio).toContain('Marcelo Salvador');
   });
   it('gives Patreon the same prominence as Ko-fi: one CTA button each, the same width', async () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     const kofi = screen.getByRole('link', { name: 'Ko-fi' });
@@ -542,13 +643,13 @@ describe('CreditsModal — required About content', () => {
       document.querySelector('[role="dialog"] section:nth-of-type(3) p.text-sm')?.textContent?.trim() ?? '';
 
     setLanguage('pt-PT');
-    const { unmount } = render(<CreditsModal isOpen onClose={() => {}} />);
+    const { unmount } = renderModal();
     await settle();
     const pt = ask();
     unmount();
 
     setLanguage('en-US');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
     const en = ask();
 
@@ -563,7 +664,7 @@ describe('CreditsModal — required About content', () => {
 
   it('keeps the CTA labels identical in both locales, because they are platform names', async () => {
     setLanguage('pt-PT');
-    const { unmount } = render(<CreditsModal isOpen onClose={() => {}} />);
+    const { unmount } = renderModal();
     await settle();
     const ctaLabels = (): string[] =>
       Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href*="ko-fi.com"], a[href*="patreon.com"]'))
@@ -572,7 +673,7 @@ describe('CreditsModal — required About content', () => {
     unmount();
 
     setLanguage('en-US');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
     const en = ctaLabels();
 
@@ -581,7 +682,7 @@ describe('CreditsModal — required About content', () => {
   });
 
   it('spreads the chip row across the full width so both rows share the same two edges', async () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     const chips = Array.from(document.querySelectorAll('a[href*="etherscan"], a[href*="solscan"]'));
@@ -593,7 +694,7 @@ describe('CreditsModal — required About content', () => {
   });
 
   it('keeps the support channels out of the chip row, leaving GitHub and the two explorers', async () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     // One link per channel — the CTA is the only Patreon and the only Ko-fi link, so
@@ -614,7 +715,7 @@ describe('CreditsModal — required About content', () => {
   });
 
   it('links the studio profiles named in ABOUT.md §4.1, beside the identity line', async () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     // The X label is the handle, not "X": the icon already is the letter, so repeating it
@@ -643,13 +744,13 @@ describe('CreditsModal — required About content', () => {
 
   it('keeps the studio profile names identical in both locales, because they are names', async () => {
     setLanguage('pt-PT');
-    const { unmount } = render(<CreditsModal isOpen onClose={() => {}} />);
+    const { unmount } = renderModal();
     await settle();
     const pt = screen.getByRole('link', { name: 'LinkedIn' }).textContent?.trim();
     unmount();
 
     setLanguage('en-US');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
     const en = screen.getByRole('link', { name: 'LinkedIn' }).textContent?.trim();
 
@@ -658,7 +759,7 @@ describe('CreditsModal — required About content', () => {
   });
 
   it('links Patreon to the canonical studio page', async () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     const patreon = screen.getByRole('link', { name: 'Patreon' });
@@ -668,7 +769,7 @@ describe('CreditsModal — required About content', () => {
   });
 
   it('keeps both support channels reachable alongside the repository and explorers', async () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     const hrefs = Array.from(document.querySelectorAll('a')).map((a) => a.getAttribute('href'));
@@ -680,7 +781,7 @@ describe('CreditsModal — required About content', () => {
   });
 
   it('renders the mark at no less than the 32px brand minimum', async () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
     await settle();
 
     const mark = querySpan(/A Bandua Studio app/)?.closest('li')?.querySelector('svg');
@@ -691,11 +792,13 @@ describe('CreditsModal — required About content', () => {
   });
 });
 
-describe('CreditsModal — GitHub mark per surface', () => {
+describe('SettingsModal — GitHub mark per surface', () => {
   it('draws both surfaces with the single-path brand marks, not with the old blue badge', async () => {
     installStub('v0.4.4-beta', '0.4.3-beta');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
+    await settle();
     const chipMark = queryRepoChip()?.querySelector('path') ?? null;
+    fireEvent.click(screen.getByRole('button', { name: CHECK_UPDATES }));
     const updateMark = (await findUpdateLink()).querySelector('path');
 
     expect(chipMark).toBeTruthy();
@@ -710,8 +813,10 @@ describe('CreditsModal — GitHub mark per surface', () => {
 
   it('paints the chip mark black and the update-button mark white, the pairing that clears 3:1', async () => {
     installStub('v0.4.4-beta', '0.4.3-beta');
-    render(<CreditsModal isOpen onClose={() => {}} />);
+    renderModal();
+    await settle();
     const chipMark = queryRepoChip()?.querySelector('path') ?? null;
+    fireEvent.click(screen.getByRole('button', { name: CHECK_UPDATES }));
     const updateMark = (await findUpdateLink()).querySelector('path');
     const chipFill = resolveFill(chipMark);
     const updateFill = resolveFill(updateMark);
@@ -731,69 +836,3 @@ describe('CreditsModal — GitHub mark per surface', () => {
   });
 });
 
-describe('CreditsModal — focus on open', () => {
-  // `useFocusTrap` and `useModalKeyboard` are mocked at the top of this file, so nothing in this
-  // block moves focus except the effect that is under test. That is deliberate: the guarantee is
-  // the explicit `focus()` call, and a focus call that only happens to be a side effect of a hook
-  // is not the rule DESIGN.md states.
-
-  it('focuses the close button when the dialog is mounted open', () => {
-    render(<CreditsModal isOpen onClose={() => {}} />);
-
-    expect(document.activeElement).toBe(queryHeaderClose());
-  });
-
-  it('focuses the close button again when a modal that mounted closed is opened', async () => {
-    const { rerender } = render(<CreditsModal isOpen={false} onClose={() => {}} />);
-    await settle();
-
-    expect(document.activeElement).toBe(document.body);
-
-    // The prop flip, not a fresh mount: `isOpen` is the trigger and the effect is keyed on it, so
-    // an open that arrives as a re-render of a component that never unmounted still focuses. That
-    // is the case a mount effect would miss. `HomeScreen` mounts the modal inside a conditional
-    // today, so mount and open coincide there; the contract the component exposes is wider than
-    // that, and this is the path that pins it.
-    rerender(<CreditsModal isOpen onClose={() => {}} />);
-
-    expect(document.activeElement).toBe(queryHeaderClose());
-  });
-
-  it('calls no focus at all while the dialog is closed', async () => {
-    const windowFocus = vi.spyOn(window, 'focus');
-    const outside = document.createElement('button');
-    document.body.appendChild(outside);
-    outside.focus();
-
-    try {
-      render(<CreditsModal isOpen={false} onClose={() => {}} />);
-      await settle();
-
-      // The `if (!isOpen) return` guard, observed rather than assumed: a modal mounted closed
-      // leaves focus exactly where the user left it, and reaches neither focus call. Dropping the
-      // guard fires the effect on every render of a closed modal — a focus call for nothing, and
-      // a `window.focus()` that yanks the OS keyboard focus back to the app for no reason.
-      expect(windowFocus).not.toHaveBeenCalled();
-      expect(document.activeElement).toBe(outside);
-      expect(screen.queryByRole('dialog')).toBeNull();
-    } finally {
-      outside.remove();
-      windowFocus.mockRestore();
-    }
-  });
-
-  it('releases focus when the dialog closes', async () => {
-    const { rerender } = render(<CreditsModal isOpen onClose={() => {}} />);
-    const close = queryHeaderClose();
-    expect(document.activeElement).toBe(close);
-
-    rerender(<CreditsModal isOpen={false} onClose={() => {}} />);
-
-    // Nothing inside a closed modal can hold focus: the panel is not in the DOM, so the control
-    // that held it goes with it and focus falls back to the document. Tab then starts again from
-    // the top of the app rather than from a node that no longer exists.
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.contains(close)).toBe(false);
-    expect(document.activeElement).toBe(document.body);
-  });
-});

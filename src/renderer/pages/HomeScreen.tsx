@@ -14,9 +14,7 @@ const ViewDrawer = lazy(() => import('./ViewDrawer'));
 const CreateDrawerModal = lazy(() => import('../components/CreateDrawerModal'));
 const PasswordModal = lazy(() => import('../components/PasswordModal'));
 const DeleteConfirmModal = lazy(() => import('../components/DeleteConfirmModal'));
-const CreditsModal = lazy(() => import('../components/CreditsModal'));
-const VaultModal = lazy(() => import('../components/VaultModal'));
-const HeartIcon = lazy(() => import('../../../icons/svg/heart.svg?react'));
+const SettingsModal = lazy(() => import('../components/SettingsModal'));
 
 // HYG-24 — How long an export may stay unresolved before the blob is released and
 // the export is reported as unfinished. Measured: the download of an in-memory blob
@@ -38,8 +36,7 @@ function HomeScreen(): React.JSX.Element {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'updated-desc' | 'updated-asc' | 'name-asc' | 'name-desc'>('updated-desc');
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showCreditsModal, setShowCreditsModal] = useState(false);
-  const [showVaultModal, setShowVaultModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [vaultBusy, setVaultBusy] = useState<'export' | 'import' | null>(null);
   const [unlockDrawerId, setUnlockDrawerId] = useState<string | null>(null);
   const [unlockDrawerTitle, setUnlockDrawerTitle] = useState('');
@@ -195,7 +192,7 @@ function HomeScreen(): React.JSX.Element {
   useEffect(() => {
     function onDocumentKeyDown(e: KeyboardEvent): void {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'n' || e.key === 'N')) {
-        if (viewState || showCreateModal || showCreditsModal || showVaultModal || unlockDrawerId || confirmDeleteId) {
+        if (viewState || showCreateModal || showSettingsModal || unlockDrawerId || confirmDeleteId) {
           return;
         }
         e.preventDefault();
@@ -204,7 +201,7 @@ function HomeScreen(): React.JSX.Element {
     }
     document.addEventListener('keydown', onDocumentKeyDown);
     return () => document.removeEventListener('keydown', onDocumentKeyDown);
-  }, [viewState, showCreateModal, showCreditsModal, showVaultModal, unlockDrawerId, confirmDeleteId]);
+  }, [viewState, showCreateModal, showSettingsModal, unlockDrawerId, confirmDeleteId]);
 
   function renderIcon(iconData: string): React.JSX.Element {
     let colors: string[] = [];
@@ -378,7 +375,7 @@ function HomeScreen(): React.JSX.Element {
           toast.error(t('msg.vault_export_failed'));
         }, EXPORT_DOWNLOAD_FALLBACK_MS),
       });
-      setShowVaultModal(false);
+      setShowSettingsModal(false);
     } catch {
       toast.error(t('msg.vault_export_failed'));
     } finally {
@@ -407,7 +404,7 @@ function HomeScreen(): React.JSX.Element {
             const details = result.error.details as { imported?: unknown } | undefined;
             if (typeof details?.imported === 'number' && details.imported > 0) {
               toast.error(t('msg.vault_import_partial', { imported: String(details.imported) }));
-              setShowVaultModal(false);
+              setShowSettingsModal(false);
               await loadDrawers();
               return;
             }
@@ -421,7 +418,7 @@ function HomeScreen(): React.JSX.Element {
             skipped: String(result.data.skipped),
           })
         );
-        setShowVaultModal(false);
+        setShowSettingsModal(false);
         await loadDrawers();
       } catch {
         toast.error(t('msg.error_import_vault'));
@@ -568,22 +565,16 @@ if (viewState) {
               {importing ? t('btn.importing') : t('btn.import')}
             </button>
             <button
-              onClick={() => setShowVaultModal(true)}
-              disabled={vaultBusy !== null}
-              className="px-3 py-1 text-sm text-gray-700 bg-gray-200 rounded hover:bg-gray-300 disabled:opacity-50"
+              onClick={() => setShowSettingsModal(true)}
+              className="p-2 text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded"
+              aria-label={t('label.settings')}
+              title={t('label.settings')}
             >
-              {t('btn.vault')}
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
             </button>
-              <Suspense fallback={<div className="w-5 h-5 animate-pulse bg-gray-200 rounded" />}>
-                <button
-                  onClick={() => setShowCreditsModal(true)}
-                  className="p-2 text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded"
-                  aria-label={t('label.credits_title')}
-                  title={t('label.credits_title')}
-                >
-                  <HeartIcon className="w-5 h-5" style={{ color: 'var(--heart-surface)' }} />
-                </button>
-              </Suspense>
           </div>
        </header>
 
@@ -716,15 +707,9 @@ if (viewState) {
        </Suspense>
      )}
 
-     {showCreditsModal && (
+     {showSettingsModal && (
        <Suspense fallback={<div className="fixed inset-0 flex items-center justify-center bg-black/50" />}>
-         <CreditsModal isOpen={showCreditsModal} onClose={() => setShowCreditsModal(false)} />
-       </Suspense>
-     )}
-
-     {showVaultModal && (
-       <Suspense fallback={<div className="fixed inset-0 flex items-center justify-center bg-black/50" />}>
-         <VaultModal
+         <SettingsModal
            busy={vaultBusy}
            onExport={() => {
              reportFailure(handleExportVault(), t('msg.vault_export_failed'));
@@ -733,7 +718,7 @@ if (viewState) {
              reportFailure(handleImportVault(), t('msg.error_import_vault'));
            }}
            onClose={() => {
-             setShowVaultModal(false);
+             setShowSettingsModal(false);
              window.focus();
            }}
          />

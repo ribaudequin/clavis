@@ -57,6 +57,13 @@ Progressive delays on failed unlock attempts, tracked per drawer in memory (`ipc
 
 The counter resets after 2 minutes of inactivity and is cleared on a successful unlock. This is in-memory only — it does not survive an app restart.
 
+### Settings file (2026-12-22)
+
+- **`settings.json` holds no secrets**: the language preference (`system` / `en` / `pt-PT`) and the idle-lock timeout (`1` / `5` / `15` minutes or `never`). It is plaintext JSON in the data directory, written atomically with mode `0o600` (Windows has no equivalent mode); a drawer backup rotation never touches it, so no `.bak` files appear for it.
+- An invalid or unknown field in the file is ignored per field and falls back to its default; a corrupt file is logged and left untouched until the next successful save.
+- **The whole-vault export (`.clavis-vault`) does not include settings** and the format is unchanged. The file is not migrated from the old data directory (only `drawers/` are).
+- **Idle lock "Never"** disables the idle timer only. Locking on OS screen lock and suspend still happens, and the e2e override `CLAVIS_IDLE_LOCK_MS` takes priority over the setting.
+
 ### Idle lock (P1.1)
 
 - The open drawer locks after **5 minutes without activity** (`IDLE_LOCK_MS`) and at once when the OS
@@ -180,7 +187,7 @@ The application makes **exactly one outbound request**, from the main process:
 https://api.github.com/repos/ribaudequin/clavis/releases/latest
 ```
 
-It is made **only when the Credits modal is opened**, and only to compare the latest `tag_name` against the running version. No telemetry, no analytics, no crash reporting, no update feed, and no `electron-updater`. Logs are written locally to the data directory.
+It is made **only when the user presses Check for updates** in Settings -> About & credits, and only to compare the latest `tag_name` against the running version. Opening Settings does not contact the network. No telemetry, no analytics, no crash reporting, no update feed, and no `electron-updater`. Logs are written locally to the data directory.
 
 **The check is bounded and fails closed.** It carries a **5-second** deadline after which the request is destroyed, listens for an error on the response as well as on the request, treats any non-2xx status as *no information* rather than parsing the body, and validates the payload with Zod. Every one of those paths resolves "no update known" instead of propagating: a stalled or hostile response can cost the About card its version line, and cannot hang the renderer, crash the main process, or leave the app believing it is up to date when it is not.
 

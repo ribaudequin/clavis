@@ -44,7 +44,7 @@ Everything stays on your machine. Drawers are encrypted with AES-256-GCM, each o
 - **Deterministic Icons**: Each drawer gets a 3×3 colour grid generated from a hash of its own ID — the same drawer always looks the same
 - **Unsaved-Changes Guard**: Leaving an edited drawer asks whether to save, discard, or cancel
 - **Crash Resilience**: Main-process crash hooks log unexpected errors and show a user-facing dialog before exit
-- **In-App Update Check**: The Credits screen tells you when a newer release is published
+- **In-App Update Check**: the Settings screen checks for a newer release when you ask it to
 - **Localised Interface**: European Portuguese or English, chosen from your system language
 
 ## Architecture
@@ -132,10 +132,10 @@ Pressing **Back** with unsaved edits opens a dialog with three choices: **Cancel
 
 > This guard applies to the **Back button only**. There is no `beforeunload` handler, so closing the app window with unsaved edits still discards them. Save before you quit.
 
-### Viewing Credits and Support
+### Settings, Credits and Support
 
-1. Click the **heart icon** (❤️) in the top-right of the header
-2. The Credits modal shows project info: maintainer, design, icons, security features, and support options (Ko-fi, GitHub, ETH, SOL)
+1. Click the **gear icon** in the top-right of the header
+2. Settings holds the language, the idle-lock timeout, vault backup/import, and the About & credits section (maintainer, design, icons, security features, support options: Ko-fi, Patreon, GitHub, ETH, SOL)
 3. If a newer release exists, a green **"New version available: vX.Y.Z"** button links straight to it
 4. Close with the **Close** button, the ✕, a click outside the modal, or `Esc`
 
