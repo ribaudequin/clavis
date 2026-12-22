@@ -35,6 +35,9 @@ function buildStub(): Window['electronAPI'] {
     onExportDownloadDone: () => () => {},
     onLockRequest: () => () => {},
     reportActivity: async () => ({ ok: true, data: undefined }),
+    getSettings: async (): Promise<Result<import('../src/shared/types').SettingsState>> => ({ ok: true, data: { settings: { locale: 'system', idleLockMinutes: 5 }, resolvedLocale: 'en' } }),
+    setSettings: async (): Promise<Result<import('../src/shared/types').SettingsState>> => ({ ok: true, data: { settings: { locale: 'system', idleLockMinutes: 5 }, resolvedLocale: 'en' } }),
+    onSettingsChanged: () => () => {},
   };
 }
 

@@ -75,11 +75,14 @@ const INVOKE_API_KEYS = [
   'restartApp',
   'getAppVersion',
   'checkUpdate',
+  'getSettings',
+  'setSettings',
 ] as const satisfies readonly (keyof ElectronAPI)[];
 
 const LISTENER_API_KEYS = [
   'onExportDownloadDone',
   'onLockRequest',
+  'onSettingsChanged',
 ] as const satisfies readonly (keyof ElectronAPI)[];
 
 const API_KEYS = [...INVOKE_API_KEYS, ...LISTENER_API_KEYS] as const satisfies readonly (keyof ElectronAPI)[];
@@ -121,6 +124,9 @@ const WIRE_PROTOCOL = [
   { name: 'RESTART_APP', channel: CHANNELS.RESTART_APP, wire: 'restart-app' },
   { name: 'GET_APP_VERSION', channel: CHANNELS.GET_APP_VERSION, wire: 'get-app-version' },
   { name: 'CHECK_UPDATE', channel: CHANNELS.CHECK_UPDATE, wire: 'check-update' },
+  { name: 'GET_SETTINGS', channel: CHANNELS.GET_SETTINGS, wire: 'get-settings' },
+  { name: 'SET_SETTINGS', channel: CHANNELS.SET_SETTINGS, wire: 'set-settings' },
+  { name: 'SETTINGS_CHANGED', channel: CHANNELS.SETTINGS_CHANGED, wire: 'settings-changed' },
 ] as const satisfies readonly { name: string; channel: Channel; wire: Channel }[];
 
 type UncoveredChannel = Exclude<Channel, (typeof WIRE_PROTOCOL)[number]['channel']>;
@@ -168,6 +174,8 @@ const CHANNEL_CASES: readonly ChannelCase[] = [
   channelCase('restartApp', 'restart-app'),
   channelCase('getAppVersion', 'get-app-version'),
   channelCase('checkUpdate', 'check-update'),
+  channelCase('getSettings', 'get-settings'),
+  channelCase('setSettings', 'set-settings', { locale: 'pt-PT' }),
 ];
 
 // Every promise the mock hands out, kept so a test can hold the exact object the
@@ -337,6 +345,30 @@ describe('the export download listener', () => {
     unsubscribe();
 
     expect(removeListener).toHaveBeenCalledExactlyOnceWith(CHANNELS.EXPORT_DOWNLOAD_DONE, handler);
+  });
+});
+
+describe('the settings changed listener', () => {
+  it('subscribes to settings-changed and hands the state to the listener', async () => {
+    await importPreload();
+    const received: unknown[] = [];
+    exposedApi().onSettingsChanged((state) => received.push(state));
+
+    expect(on).toHaveBeenCalledExactlyOnceWith(CHANNELS.SETTINGS_CHANGED, expect.any(Function));
+    const handler = on.mock.calls[0][1];
+    const state = { settings: { locale: 'pt-PT', idleLockMinutes: 15 }, resolvedLocale: 'pt-PT' };
+    handler({}, state);
+    expect(received).toEqual([state]);
+  });
+
+  it('hands back the unsubscribe, and it removes that same listener', async () => {
+    await importPreload();
+    const unsubscribe = exposedApi().onSettingsChanged(() => {});
+    const handler = on.mock.calls[0][1];
+
+    unsubscribe();
+
+    expect(removeListener).toHaveBeenCalledExactlyOnceWith(CHANNELS.SETTINGS_CHANGED, handler);
   });
 });
 

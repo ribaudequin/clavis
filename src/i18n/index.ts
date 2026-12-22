@@ -1,4 +1,7 @@
 import { AppError, ErrorCode } from '../shared/types';
+import { resolveLocale, type ResolvedLocale } from '../shared/locale';
+
+export { resolveLocale };
 
 export interface TranslationDict {
   [key: string]: string;
@@ -364,14 +367,27 @@ export const translations: Record<string, TranslationDict> = {
 
 export type Locale = keyof typeof translations;
 
-export function resolveLocale(navigatorLanguage: string): Locale {
-  const primarySubtag = navigatorLanguage.trim().replace(/_/g, '-').split('-')[0].toLowerCase();
-  if (primarySubtag === 'pt') return 'pt-PT';
-  return 'en';
+// Settings — the active locale. The renderer bootstrap reads the saved settings from
+// the main process and calls setActiveLocale() BEFORE the first render; every change
+// arrives through the same function. `null` means "follow the system language" and is
+// the default, so code that runs before the bootstrap (and tests that pin
+// navigator.language) still resolve through the shared resolveLocale().
+//
+// The resolved value always comes from main when a setting exists: main is the single
+// owner of "system" (app.getLocale()), so the UI and the context menu cannot disagree.
+let activeLocale: ResolvedLocale | null = null;
+
+export function setActiveLocale(locale: ResolvedLocale | null): void {
+  activeLocale = locale;
+}
+
+export function getActiveLocale(): ResolvedLocale {
+  return activeLocale ?? resolveLocale(navigator.language || 'en');
 }
 
 // HYG-23 — There is no CI override here, and no environment override of any kind: the
-// locale is the system's, decided in exactly one place (resolveLocale, above).
+// locale comes from the settings bootstrap (or the shared resolveLocale() fallback),
+// never from process.env.
 //
 // This function used to open with `if (process.env.CI) return 'en';`, added on 2026-09-12
 // to settle a PasswordModal.test.tsx failure on GitHub Actions. It was dead code in
@@ -389,7 +405,7 @@ export function resolveLocale(navigatorLanguage: string): Locale {
 // language does not change when CI is set) and structural (this file holds no
 // `process.env.CI`).
 function detectLocale(): Locale {
-  return resolveLocale(navigator.language || 'en');
+  return getActiveLocale();
 }
 
 export function applyDocumentLanguage(): void {

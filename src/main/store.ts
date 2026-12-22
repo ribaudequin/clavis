@@ -4,6 +4,7 @@ import * as os from 'os';
 import crypto from 'crypto';
 import { encrypt, decrypt, MAX_DECRYPTED_SIZE, DEFAULT_MEMORY_COST, MIN_MEMORY_COST, MAX_MEMORY_COST, MIN_TIME_COST, MAX_TIME_COST, MIN_PARALLELISM, MAX_PARALLELISM, DEFAULT_TIME_COST, DEFAULT_PARALLELISM, deriveKey, ContentTooLargeError, CiphertextTooLargeError, KdfBackendUnavailableError, type KDFParams } from './encryption.js';
 import { logger } from './logger.js';
+import { atomicWriteFile } from './atomic-write.js';
 import { EncryptedDrawer, DrawerListItem } from '../shared/types.js';
 import { EncryptedDrawerSchema, VaultFileSchema, VAULT_FORMAT, VAULT_VERSION } from '../shared/schemas.js';
 import { isPasswordCompliant, describePasswordPolicy } from '../shared/password-policy.js';
@@ -36,7 +37,8 @@ async function withDrawerLock<T>(id: string, op: () => Promise<T>): Promise<T> {
 
 // HYG-22 — The live path must never be absent. One rename(tmp, filePath) replaces the
 // live inode in a single metadata operation, so the path never holds a half-written
-// file and is never missing during a save.
+// file and is never missing during a save. The primitive lives in atomic-write.ts so
+// settings.json can use the same path without the drawer-only backup rotation below.
 //
 // DATA-04 — Three generations of backup. Before the live file is replaced, the previous
 // `.bak` becomes `.bak.1`, the previous `.bak.1` becomes `.bak.2`, and the previous
@@ -49,27 +51,7 @@ async function withDrawerLock<T>(id: string, op: () => Promise<T>): Promise<T> {
 // not an error. A failure at any step (EIO, EACCES) is logged and swallowed: the live
 // file is still in place and the save can proceed; the user loses the backup net, not
 // the save.
-async function atomicWrite(filePath: string, data: string): Promise<void> {
-  const dir = path.dirname(filePath);
-  // Not Date.now(): two saves of the same drawer inside one millisecond resolved to the same
-  // temp path, so their writes interleaved and one of them renamed a half-written file over
-  // the good one — the exact corruption this function exists to prevent, reintroduced through
-  // its own staging step.
-  const tmp = path.join(dir, `.tmp-${crypto.randomUUID()}-${path.basename(filePath)}`);
-  // mode is honoured at creation and ignored on an existing inode; the temp file is
-  // new on every call and is the inode that gets renamed over the live one, so this
-  // is the single write in the store where 0o600 actually lands on the .clavis.
-  await fs.writeFile(tmp, data, { encoding: 'utf8', mode: 0o600 });
-  const fd = await fs.open(tmp, 'r+');
-  try { await fd.sync(); } finally { await fd.close(); }
-  // DATA-04 — Rotate backups before the live file is replaced. Three generations are kept:
-  //   <id>.clavis.bak     (newest, the state immediately before this save)
-  //   <id>.clavis.bak.1   (one save older)
-  //   <id>.clavis.bak.2   (oldest, overwritten on the next save)
-  // The chain is rotated oldest-to-newest so each step is a single rename, and a missing
-  // link (ENOENT) is skipped rather than treated as an error. A rotation failure is logged
-  // and swallowed: the live file is still in place, so the save itself can proceed — the
-  // user loses the safety net, not the data.
+async function rotateDrawerBackups(filePath: string): Promise<void> {
   try {
     await fs.unlink(`${filePath}.bak.2`).catch((e: NodeJS.ErrnoException) => {
       if (e.code !== 'ENOENT') throw e;
@@ -105,26 +87,16 @@ async function atomicWrite(filePath: string, data: string): Promise<void> {
       error: e instanceof Error ? e.message : String(e),
     });
   }
-  try {
-    await fs.rename(tmp, filePath);
-  } catch (e) {
-    // A refused save must not leave a full copy of a drawer sitting in the drawers
-    // directory: listDrawers() filters on the .clavis suffix, so a stray .tmp- file is
-    // invisible to it and would sit there for the life of the profile.
-    await fs.unlink(tmp).catch(() => {});
-    throw e;
-  }
-  // The rename edits the directory, not the temp file, so flushing the temp file's data
-  // does not make the new entry durable: on a power cut the whole write can be undone
-  // regardless, and the barrier that prevents it is the directory's own fsync. Windows
-  // offers no equivalent — open(dir) on a directory fails and FlushFileBuffers refuses a
-  // directory handle — so there the rename's own journal entry is the strongest
-  // guarantee obtainable. Propagating that refusal would report a save that did land as
-  // a failed one, which is the worse outcome, so the platform failure is swallowed.
-  const dfd = await fs.open(dir, 'r').catch(() => null);
-  if (dfd) {
-    try { await dfd.sync(); } catch { /* platform cannot fsync a directory */ } finally { await dfd.close(); }
-  }
+}
+
+async function atomicWrite(filePath: string, data: string): Promise<void> {
+  // DATA-04 — Rotate backups after the new bytes are durable and before the live file
+  // is replaced (hard link of the live inode to .bak); atomicWriteFile then swaps in
+  // the new inode atomically.
+  await atomicWriteFile(filePath, data, {
+    mode: 0o600,
+    beforeRename: () => rotateDrawerBackups(filePath),
+  });
 }
 
 export class DrawerAlreadyExistsError extends Error {

@@ -80,3 +80,17 @@ export const VaultFileSchema = z
     drawers: z.array(z.unknown()),
   })
   .strict();
+
+// Settings file + IPC schemas. Main-process only: the renderer imports the Settings
+// type from shared/types (type-only), never this module, so Zod stays out of the
+// renderer bundle.
+//
+// The file is loaded per field (see main/settings.ts), so this schema is the field
+// catalogue, not a whole-file gate. The IPC patch IS strict: an unknown key or a bad
+// value is refused with VALIDATION_ERROR instead of being silently dropped.
+export const SettingsSchema = z.object({
+  locale: z.enum(['system', 'en', 'pt-PT']),
+  idleLockMinutes: z.union([z.literal(1), z.literal(5), z.literal(15), z.literal('never')]),
+});
+
+export const SettingsPatchSchema = SettingsSchema.partial().strict();
