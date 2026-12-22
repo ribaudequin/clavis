@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { CHANNELS } from '../../shared/channels';
-import type { DownloadResult, ElectronAPI } from '../../shared/types';
+import type { DownloadResult, ElectronAPI, SettingsPatch, SettingsState } from '../../shared/types';
 
 const api: ElectronAPI = {
   listDrawers: () => ipcRenderer.invoke(CHANNELS.LIST_DRAWERS),
@@ -40,6 +40,15 @@ const api: ElectronAPI = {
   restartApp: () => ipcRenderer.invoke(CHANNELS.RESTART_APP),
   getAppVersion: () => ipcRenderer.invoke(CHANNELS.GET_APP_VERSION),
   checkUpdate: () => ipcRenderer.invoke(CHANNELS.CHECK_UPDATE),
+  getSettings: () => ipcRenderer.invoke(CHANNELS.GET_SETTINGS),
+  setSettings: (patch: SettingsPatch) => ipcRenderer.invoke(CHANNELS.SET_SETTINGS, patch),
+  onSettingsChanged: (listener: (state: SettingsState) => void) => {
+    const handler = (_event: unknown, state: SettingsState): void => listener(state);
+    ipcRenderer.on(CHANNELS.SETTINGS_CHANGED, handler);
+    return () => {
+      ipcRenderer.removeListener(CHANNELS.SETTINGS_CHANGED, handler);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('electronAPI', api);

@@ -91,6 +91,24 @@ export interface DownloadResult {
   token?: string;
 }
 
+// Settings — language preference and idle-lock timeout. `locale: 'system'` follows the
+// operating system; the resolved locale is computed in main (one owner for both the
+// renderer and the context menu). No theme field: dark styles do not exist yet.
+export type SettingsLocale = 'system' | 'en' | 'pt-PT';
+export type IdleLockSetting = 1 | 5 | 15 | 'never';
+
+export interface Settings {
+  locale: SettingsLocale;
+  idleLockMinutes: IdleLockSetting;
+}
+
+export type SettingsPatch = Partial<Settings>;
+
+export interface SettingsState {
+  settings: Settings;
+  resolvedLocale: 'en' | 'pt-PT';
+}
+
 export interface ElectronAPI {
   listDrawers: () => Promise<Result<DrawerListItem[]>>;
   createDrawer: (title: string, password: string) => Promise<Result<EncryptedDrawer>>;
@@ -149,4 +167,11 @@ export interface ElectronAPI {
    * the About card silently dropped its version line when the network was down.
    */
   checkUpdate: () => Promise<Result<{ tag_name?: string } | null>>;
+  // Settings — language and idle-lock timeout. `resolvedLocale` is computed by main
+  // (settings locale, or app.getLocale() when the setting is 'system'), so the UI and
+  // the context menu share one answer for "system".
+  getSettings: () => Promise<Result<SettingsState>>;
+  setSettings: (patch: SettingsPatch) => Promise<Result<SettingsState>>;
+  // Push after a successful set-settings. Returns the unsubscribe function.
+  onSettingsChanged: (listener: (state: SettingsState) => void) => () => void;
 }

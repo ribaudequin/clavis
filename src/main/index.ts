@@ -13,7 +13,9 @@ import { logger, initializeLogger } from './logger.js';
 import { acquireSingleInstanceLock } from './single-instance.js';
 import { windowOptions, windowLoadTarget } from './window-options.js';
 import { contextMenuLabels } from './context-menu-labels.js';
-import { startIdleLock, type IdleLockController } from './idle-lock.js';
+import { startIdleLock, idleLockEnvOverrideMs, idleLockTimeoutForMinutes, type IdleLockController } from './idle-lock.js';
+import { loadSettings, getSettingsState, setSystemLocaleGetter } from './settings.js';
+import { CHANNELS } from '../shared/channels.js';
 
 let mainWindow: BrowserWindow | null = null;
 let idleLock: IdleLockController | null = null;
@@ -145,7 +147,10 @@ function createWindow(): void {
 
   // Context menu (cut/copy/paste) — global for all text inputs
   mainWindow.webContents.on('context-menu', (event, params) => {
-    const labels = contextMenuLabels(app.getLocale());
+    // Settings — the context menu follows the resolved locale from the settings store
+    // (the saved language, or app.getLocale() when the setting is 'system'), the same
+    // value the renderer renders with.
+    const labels = contextMenuLabels(getSettingsState().resolvedLocale);
     const menu = Menu.buildFromTemplate([
       { role: 'cut', label: labels.cut, enabled: params.editFlags.canCut },
       { role: 'copy', label: labels.copy, enabled: params.editFlags.canCopy },
@@ -186,15 +191,36 @@ if (!isPrimaryInstance) {
       logger.error('Failed to check argon2 availability', { error: e instanceof Error ? e.message : String(e) });
     }
     await ensureDataDir();
+    // Settings — main is the single owner of the effective locale: "system" resolves
+    // through app.getLocale() here, not through the renderer's navigator.language.
+    setSystemLocaleGetter(() => app.getLocale());
+    await loadSettings();
+    if (idleLockEnvOverrideMs() !== null) {
+      logger.info('Idle lock env override active', { env: 'CLAVIS_IDLE_LOCK_MS' });
+    }
     Menu.setApplicationMenu(null);
     // P1.1 — The lock clock lives in the main process; the renderer sends activity
     // ticks and listens for the lock signal. The window is resolved per signal, not
     // captured, because macOS recreates it on activate.
+    // Settings — the timeout is read live: the e2e env override wins when valid,
+    // otherwise the saved setting (null = Never, no idle timer).
     idleLock = startIdleLock({
       getWindow: () => BrowserWindow.getAllWindows()[0] ?? null,
       powerMonitor,
+      getTimeoutMs: () =>
+        idleLockEnvOverrideMs() ?? idleLockTimeoutForMinutes(getSettingsState().settings.idleLockMinutes),
     });
-    registerIpcHandlers({ ipcMain, dialog, onActivity: () => idleLock?.noteActivity() });
+    registerIpcHandlers({
+      ipcMain,
+      dialog,
+      onActivity: () => idleLock?.noteActivity(),
+      onSettingsChanged: (state) => {
+        idleLock?.refresh();
+        for (const win of BrowserWindow.getAllWindows()) {
+          win.webContents.send(CHANNELS.SETTINGS_CHANGED, state);
+        }
+      },
+    });
     createWindow();
     // HYG-24 — The renderer may only revoke the export's blob URL once Chromium is
     // done with it, and only this process can see the download end. The window is

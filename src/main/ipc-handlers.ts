@@ -40,8 +40,10 @@ import {
   ImportVaultSchema,
   CopySecretSchema,
 } from './validation.js';
-import { Result, ErrorCode, DrawerListItem, EncryptedDrawer } from '../shared/types.js';
+import { Result, ErrorCode, DrawerListItem, EncryptedDrawer, SettingsState } from '../shared/types.js';
 import { CHANNELS } from '../shared/channels.js';
+import { SettingsPatchSchema } from '../shared/schemas.js';
+import { getSettingsState, updateSettings } from './settings.js';
 import type { Channel } from '../shared/channels.js';
 import { logger } from './logger.js';
 import { validateVaultPassword } from '../shared/password-policy.js';
@@ -267,6 +269,11 @@ export interface IpcDeps {
   getUnlockDelay?: (id: string) => number;
   /** P1.1 — Resets the main-process idle-lock timer on a renderer activity tick. */
   onActivity?: () => void;
+  /**
+   * Called after a successful set-settings with the new state. index.ts uses it to
+   * refresh the idle-lock timeout and to push settings-changed to the window.
+   */
+  onSettingsChanged?: (state: SettingsState) => void;
 }
 
 // SAV-02 — The six ways an unlock can fail used to share one message and one
@@ -1098,6 +1105,30 @@ export function registerIpcHandlers(deps: IpcDeps): void {
       requestRelease(LATEST_RELEASE_URL, CHECK_UPDATE_MAX_REDIRECTS);
     });
   });
+
+  ipcMain.handle(CHANNELS.GET_SETTINGS, async (): Promise<Result<SettingsState>> => {
+    return { ok: true, data: getSettingsState() };
+  });
+
+  ipcMain.handle(CHANNELS.SET_SETTINGS, async (_e, patch: unknown): Promise<Result<SettingsState>> =>
+    handleValidated(
+      'set-settings',
+      SettingsPatchSchema,
+      patch,
+      async (validated) => {
+        const state = await updateSettings(validated);
+        try {
+          deps.onSettingsChanged?.(state);
+        } catch (e) {
+          logger.warn('set-settings: onSettingsChanged callback failed', {
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
+        return { ok: true, data: state };
+      },
+      { code: ErrorCode.WRITE_FAILED, message: 'Failed to save settings' },
+    ),
+  );
 
   ipcMain.handle(CHANNELS.RESTART_APP, async (): Promise<Result<void>> => {
     try {

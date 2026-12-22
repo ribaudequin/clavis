@@ -26,6 +26,11 @@ export const CHANNELS = {
   RESTART_APP: 'restart-app',
   GET_APP_VERSION: 'get-app-version',
   CHECK_UPDATE: 'check-update',
+  // Settings: language preference and idle-lock timeout. SETTINGS_CHANGED is a push
+  // from main with the new { settings, resolvedLocale }, sent after a successful set.
+  GET_SETTINGS: 'get-settings',
+  SET_SETTINGS: 'set-settings',
+  SETTINGS_CHANGED: 'settings-changed',
 } as const;
 
 export type Channel = (typeof CHANNELS)[keyof typeof CHANNELS];

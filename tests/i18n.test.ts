@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { translations, t, tError, tPlural, resolveLocale, applyDocumentLanguage } from '../src/i18n';
+import { translations, t, tError, tPlural, resolveLocale, applyDocumentLanguage, setActiveLocale } from '../src/i18n';
 import { ErrorCode } from '../src/shared/types';
 import { PASSWORD_MIN_LENGTH, PASSPHRASE_MIN_LENGTH } from '../src/shared/password-policy';
 import * as fs from 'fs';
@@ -39,6 +39,7 @@ afterEach(() => {
   vi.doUnmock('../src/renderer/components/ErrorBoundary');
   vi.doUnmock('../src/renderer/components/ToastProvider');
   setLanguage(ORIGINAL_LANGUAGE);
+  setActiveLocale(null);
   document.documentElement.removeAttribute('lang');
 });
 
@@ -413,6 +414,7 @@ describe('document language (WCAG 3.1.1)', () => {
     setLanguage('pt-PT');
     vi.resetModules();
     await import('../src/renderer/index');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(document.documentElement.getAttribute('lang')).toBe('pt-PT');
   });
 
@@ -421,6 +423,7 @@ describe('document language (WCAG 3.1.1)', () => {
     setLanguage('en-US');
     vi.resetModules();
     await import('../src/renderer/index');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(document.documentElement.getAttribute('lang')).toBe('en');
   });
 
@@ -442,6 +445,7 @@ describe('document language (WCAG 3.1.1)', () => {
     setLanguage('pt-PT');
     vi.resetModules();
     await import('../src/renderer/index');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect({ order, attribute: document.documentElement.lang }).toEqual({
       order: ['applyDocumentLanguage', 'render'],
       attribute: 'pt-PT',
@@ -500,5 +504,49 @@ describe('the renderer holds no CI override', () => {
     // (src/main/ipc-handlers.ts reads LANG for two log strings), and this file is the
     // renderer's. What must not exist here is a second way to decide the locale.
     expect(envReadsIn(source)).toBe(0);
+  });
+});
+
+// Settings — the active locale comes from the settings bootstrap (setActiveLocale)
+// instead of reading navigator.language on every t() call. null = follow the system.
+describe('active locale override (settings)', () => {
+  it('setActiveLocale overrides the system language for t() and <html lang>', () => {
+    setLanguage('en-US');
+    setActiveLocale('pt-PT');
+    expect(t('label.credits_title')).toBe(translations['pt-PT']['label.credits_title']);
+    applyDocumentLanguage();
+    expect(document.documentElement.lang).toBe('pt-PT');
+  });
+
+  it('setActiveLocale(null) returns to the system language', () => {
+    setLanguage('pt-PT');
+    setActiveLocale('en');
+    expect(t('label.credits_title')).toBe(translations['en']['label.credits_title']);
+    setActiveLocale(null);
+    expect(t('label.credits_title')).toBe(translations['pt-PT']['label.credits_title']);
+  });
+
+  it('applies a saved pt-PT setting even when the system language is English', async () => {
+    const api = {
+      getSettings: async () => ({
+        ok: true as const,
+        data: { settings: { locale: 'pt-PT' as const, idleLockMinutes: 5 as const }, resolvedLocale: 'pt-PT' as const },
+      }),
+    };
+    const previous = (window as unknown as { electronAPI?: unknown }).electronAPI;
+    (window as unknown as { electronAPI?: unknown }).electronAPI = api;
+    try {
+      vi.doMock('../src/renderer/pages/HomeScreen', () => ({ default: () => null }));
+      vi.doMock('../src/renderer/components/ErrorBoundary', () => ({ default: () => null }));
+      vi.doMock('../src/renderer/components/ToastProvider', () => ({ default: () => null }));
+      vi.doMock('react-dom/client', () => ({ createRoot: () => ({ render: () => {} }) }));
+      setLanguage('en-US');
+      vi.resetModules();
+      await import('../src/renderer/index');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(document.documentElement.lang).toBe('pt-PT');
+    } finally {
+      (window as unknown as { electronAPI?: unknown }).electronAPI = previous;
+    }
   });
 });

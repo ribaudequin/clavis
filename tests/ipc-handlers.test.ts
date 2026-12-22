@@ -42,6 +42,11 @@ vi.mock('../src/main/store.js', async (importOriginal) => {
   };
 });
 
+vi.mock('../src/main/settings.js', () => ({
+  getSettingsState: vi.fn(),
+  updateSettings: vi.fn(),
+}));
+
 vi.mock('../src/main/logger.js', () => ({
   logger: {
     debug: vi.fn(),
@@ -77,6 +82,8 @@ import type { Channel } from '../src/shared/channels';
 import { ErrorCode } from '../src/shared/types';
 import type { Result } from '../src/shared/types';
 import { CreateDrawerSchema } from '../src/main/validation';
+import * as settingsModule from '../src/main/settings';
+import type { SettingsState } from '../src/shared/types';
 import { describePasswordPolicy } from '../src/shared/password-policy';
 import { COPY_SECRET_CLEAR_MS, clearClipboardTimer } from '../src/main/ipc-handlers';
 import type { ElectronAPI, EncryptedDrawer } from '../src/shared/types';
@@ -110,6 +117,9 @@ const API_BY_CHANNEL = {
   [CHANNELS.RESTART_APP]: 'restartApp',
   [CHANNELS.GET_APP_VERSION]: 'getAppVersion',
   [CHANNELS.CHECK_UPDATE]: 'checkUpdate',
+  [CHANNELS.GET_SETTINGS]: 'getSettings',
+  [CHANNELS.SET_SETTINGS]: 'setSettings',
+  [CHANNELS.SETTINGS_CHANGED]: 'onSettingsChanged',
 } as const satisfies Record<Channel, keyof ElectronAPI>;
 
 type Handler<C extends Channel> = (
@@ -1967,6 +1977,8 @@ describe('IPC handlers', () => {
         CHANNELS.RESTART_APP,
         CHANNELS.GET_APP_VERSION,
         CHANNELS.CHECK_UPDATE,
+        CHANNELS.GET_SETTINGS,
+        CHANNELS.SET_SETTINGS,
       ];
       for (const channel of expected) {
         expect(handlers.has(channel), `missing handler for ${channel}`).toBe(true);
@@ -2268,4 +2280,69 @@ describe('IPC handlers', () => {
     });
   });
 
+});
+
+// Settings — get-settings reads the settings store; set-settings validates the patch
+// (strict schema), saves it, notifies index.ts (idle-lock refresh + push) and returns
+// the new state. A write failure is WRITE_FAILED, a bad patch is VALIDATION_ERROR.
+describe('settings channels', () => {
+  const STATE: SettingsState = {
+    settings: { locale: 'pt-PT', idleLockMinutes: 1 },
+    resolvedLocale: 'pt-PT',
+  };
+
+  function registerWithSettingsSpy(): ReturnType<typeof vi.fn> {
+    const onSettingsChanged = vi.fn();
+    handlers = new Map<Channel, IpcListener>();
+    registerIpcHandlers({
+      ipcMain: {
+        handle: (channel, listener) => {
+          handlers.set(channel, listener);
+        },
+      },
+      dialog: { showOpenDialog: vi.fn() },
+      onSettingsChanged,
+    });
+    return onSettingsChanged;
+  }
+
+  it('get-settings returns the state from the settings module', async () => {
+    vi.mocked(settingsModule.getSettingsState).mockReturnValue(STATE);
+    const result = await getHandler(CHANNELS.GET_SETTINGS)({});
+    expect(result).toEqual({ ok: true, data: STATE });
+  });
+
+  it('set-settings validates, saves, notifies and returns the new state', async () => {
+    const onSettingsChanged = registerWithSettingsSpy();
+    vi.mocked(settingsModule.updateSettings).mockResolvedValue(STATE);
+
+    const result = await getHandler(CHANNELS.SET_SETTINGS)({}, { locale: 'pt-PT', idleLockMinutes: 1 });
+
+    expect(settingsModule.updateSettings).toHaveBeenCalledWith({ locale: 'pt-PT', idleLockMinutes: 1 });
+    expect(onSettingsChanged).toHaveBeenCalledWith(STATE);
+    expect(result).toEqual({ ok: true, data: STATE });
+  });
+
+  it('refuses an unknown key or a bad value with VALIDATION_ERROR and saves nothing', async () => {
+    const onSettingsChanged = registerWithSettingsSpy();
+
+    // Casts on purpose: this is the untrusted renderer payload the schema must refuse.
+    const unknown = await getHandler(CHANNELS.SET_SETTINGS)({}, { theme: 'dark' } as never);
+    const bad = await getHandler(CHANNELS.SET_SETTINGS)({}, { idleLockMinutes: 2 } as never);
+
+    expect(unknown).toMatchObject({ ok: false, error: { code: ErrorCode.VALIDATION_ERROR } });
+    expect(bad).toMatchObject({ ok: false, error: { code: ErrorCode.VALIDATION_ERROR } });
+    expect(settingsModule.updateSettings).not.toHaveBeenCalled();
+    expect(onSettingsChanged).not.toHaveBeenCalled();
+  });
+
+  it('maps a failed write to WRITE_FAILED and does not notify', async () => {
+    const onSettingsChanged = registerWithSettingsSpy();
+    vi.mocked(settingsModule.updateSettings).mockRejectedValue(new Error('disk full'));
+
+    const result = await getHandler(CHANNELS.SET_SETTINGS)({}, { locale: 'en' });
+
+    expect(result).toMatchObject({ ok: false, error: { code: ErrorCode.WRITE_FAILED } });
+    expect(onSettingsChanged).not.toHaveBeenCalled();
+  });
 });
